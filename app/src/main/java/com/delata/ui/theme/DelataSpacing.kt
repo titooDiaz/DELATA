@@ -1,0 +1,14 @@
+package com.delata.ui.theme
+
+import androidx.compose.ui.unit.dp
+
+object DelataSpacing {
+    val Xxs = 4.dp
+    val Xs = 8.dp
+    val Sm = 12.dp
+    val Md = 16.dp
+    val Lg = 20.dp
+    val Xl = 24.dp
+    val Xxl = 32.dp
+    val Huge = 44.dp
+}

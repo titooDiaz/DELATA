@@ -1,0 +1,137 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      ".read": false,
+      ".write": false,
+      "$roomCode": {
+        ".read": false,
+        ".write": false,
+        "public": {
+          ".read": "auth != null && ($roomCode.length == 5)",
+          "metadata": {
+            ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() == auth.uid) || (data.child('hostUid').val() == auth.uid) || (data.exists() && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).exists() && !root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() && root.child('rooms').child($roomCode).child('public').child('players').child(data.child('hostUid').val()).child('isConnected').val() == false && newData.child('hostUid').val() == auth.uid))",
+            "roomCode": { ".validate": "newData.isString() && newData.val() == $roomCode" },
+            "hostUid": { ".validate": "newData.isString() && newData.val().length >= 4 && newData.val().length <= 128" },
+            "status": { ".validate": "newData.isString() && (newData.val() == 'OPEN' || newData.val() == 'CLOSED' || newData.val() == 'FINISHED')" },
+            "locked": { ".validate": "newData.isBoolean()" },
+            "schemaVersion": { ".validate": "newData.isNumber() && newData.val() >= 1" }
+          },
+          "settings": {
+            ".write": "auth != null && root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid",
+            "writingSec": { ".validate": "newData.isNumber() && newData.val() >= 15 && newData.val() <= 120" },
+            "readingSec": { ".validate": "newData.isNumber() && newData.val() >= 3 && newData.val() <= 15" },
+            "votingSec": { ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 60" },
+            "suspenseSec": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10" },
+            "resultsSec": { ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 30" },
+            "maxPlayers": { ".validate": "newData.isNumber() && newData.val() >= 3 && newData.val() <= 12" },
+            "minPlayers": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 6" },
+            "intensity": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3" }
+          },
+          "players": {
+            "$uid": {
+              ".write": "auth != null && ((auth.uid == $uid && (!data.exists() || data.child('isKicked').val() != true)) || (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid))",
+              "uid": { ".validate": "newData.isString() && newData.val() == $uid" },
+              "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
+              "avatarId": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
+              "isHost": { ".validate": "newData.isBoolean()" },
+              "isReady": { ".validate": "newData.isBoolean()" },
+              "isConnected": { ".validate": "newData.isBoolean()" },
+              "isKicked": { ".validate": "newData.isBoolean()" }
+            }
+          },
+          "gameState": {
+            ".write": "auth != null && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).exists() && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() != true && (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || data.child('coordinatorUid').val() == auth.uid || (now > data.child('phaseEndsAt').val() + 4500 && data.child('phaseEndsAt').val() > 0))",
+            "phase": {
+              ".validate": "newData.isString() && (newData.val() == 'LOBBY' || newData.val() == 'CONFIGURING' || newData.val() == 'STARTING' || newData.val() == 'WRITING' || newData.val() == 'SELECTING' || newData.val() == 'PRESENTING' || newData.val() == 'VOTING' || newData.val() == 'SUSPENSE' || newData.val() == 'REVEALING' || newData.val() == 'REACTIONS' || newData.val() == 'CYCLE_RESULTS' || newData.val() == 'FINISHED')"
+            },
+            "version": { ".validate": "newData.isNumber() && (!data.exists() || newData.val() == data.val() + 1 || newData.val() >= data.val())" }
+          },
+          "progress": {
+            ".write": "auth != null && (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || root.child('rooms').child($roomCode).child('public').child('gameState').child('coordinatorUid').val() == auth.uid)",
+            "submittedUids": {
+              "$uid": {
+                ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() != true",
+                ".validate": "newData.isBoolean()"
+              }
+            },
+            "votedUids": {
+              "$uid": {
+                ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() != true",
+                ".validate": "newData.isBoolean()"
+              }
+            },
+            "predictedUids": {
+              "$uid": {
+                ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() != true",
+                ".validate": "newData.isBoolean()"
+              }
+            }
+          },
+          "currentResult": {
+            ".write": "auth != null && (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || root.child('rooms').child($roomCode).child('public').child('gameState').child('coordinatorUid').val() == auth.uid)"
+          },
+          "history": {
+            "$roundKey": {
+              ".write": "auth != null && (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || root.child('rooms').child($roomCode).child('public').child('gameState').child('coordinatorUid').val() == auth.uid)"
+            }
+          },
+          "reactions": {
+            "$reactionId": {
+              ".write": "auth != null && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).exists() && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() != true && newData.child('uid').val() == auth.uid && root.child('rooms').child($roomCode).child('public').child('settings').child('reactionsEnabled').val() == true",
+              "emoji": { ".validate": "newData.isString() && newData.val().length <= 8" }
+            }
+          }
+        },
+        "private": {
+          "submissions": {
+            "$cycle": {
+              ".read": "auth != null && root.child('rooms').child($roomCode).child('public').child('gameState').child('phase').val() != 'WRITING' && (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || root.child('rooms').child($roomCode).child('public').child('gameState').child('coordinatorUid').val() == auth.uid)",
+              "$uid": {
+                ".read": "auth != null && auth.uid == $uid",
+                ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).exists() && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() != true && root.child('rooms').child($roomCode).child('public').child('gameState').child('phase').val() == 'WRITING'",
+                "authorUid": { ".validate": "newData.val() == auth.uid" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 4 && newData.val().length <= 165" }
+              }
+            }
+          },
+          "questionQueue": {
+            "$cycle": {
+              ".read": "auth != null && (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || root.child('rooms').child($roomCode).child('public').child('gameState').child('coordinatorUid').val() == auth.uid)",
+              ".write": "auth != null && (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || root.child('rooms').child($roomCode).child('public').child('gameState').child('coordinatorUid').val() == auth.uid)"
+            }
+          },
+          "votes": {
+            "$roundKey": {
+              ".read": "auth != null && root.child('rooms').child($roomCode).child('public').child('gameState').child('phase').val() != 'VOTING' && ((root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || root.child('rooms').child($roomCode).child('public').child('gameState').child('coordinatorUid').val() == auth.uid) || root.child('rooms').child($roomCode).child('public').child('settings').child('voteVisibility').val() == 'VISIBLE_AT_END')",
+              "$uid": {
+                ".read": "auth != null && auth.uid == $uid",
+                ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).exists() && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() != true && root.child('rooms').child($roomCode).child('public').child('gameState').child('phase').val() == 'VOTING' && (!data.exists() || root.child('rooms').child($roomCode).child('public').child('settings').child('allowVoteChange').val() == true)",
+                "targetUid": {
+                  ".validate": "newData.isString() && (newData.val() == '__PASS__' || (root.child('rooms').child($roomCode).child('public').child('players').child(newData.val()).exists() && (root.child('rooms').child($roomCode).child('public').child('settings').child('allowSelfVote').val() == true || newData.val() != auth.uid)))"
+                }
+              }
+            }
+          },
+          "predictions": {
+            "$roundKey": {
+              ".read": "auth != null && root.child('rooms').child($roomCode).child('public').child('gameState').child('phase').val() != 'VOTING' && (root.child('rooms').child($roomCode).child('public').child('metadata').child('hostUid').val() == auth.uid || root.child('rooms').child($roomCode).child('public').child('gameState').child('coordinatorUid').val() == auth.uid)",
+              "$uid": {
+                ".read": "auth != null && auth.uid == $uid",
+                ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).exists() && root.child('rooms').child($roomCode).child('public').child('players').child(auth.uid).child('isKicked').val() != true && root.child('rooms').child($roomCode).child('public').child('gameState').child('phase').val() == 'VOTING' && root.child('rooms').child($roomCode).child('public').child('settings').child('predictionsEnabled').val() == true",
+                "targetUid": { ".validate": "newData.isString() && root.child('rooms').child($roomCode).child('public').child('players').child(newData.val()).exists()" }
+              }
+            }
+          }
+        },
+        "presence": {
+          "$uid": {
+            ".read": "auth != null",
+            ".write": "auth != null && auth.uid == $uid"
+          }
+        }
+      }
+    }
+  }
+}
