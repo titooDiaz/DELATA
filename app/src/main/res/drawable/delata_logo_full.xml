@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="1732"
+    android:viewportHeight="1732">
+    <path android:pathData="M1732,0H0V1732H1732V0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="1732"
+                android:endY="1732">
+                <item android:offset="0.0" android:color="#EF3E2A" />
+                <item android:offset="0.173" android:color="#EE3D2D" />
+                <item android:offset="0.346" android:color="#EB3736" />
+                <item android:offset="0.52" android:color="#E8343D" />
+                <item android:offset="0.693" android:color="#E73042" />
+                <item android:offset="1.0" android:color="#E62F45" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M920,360L1732,1172V1732H1179L457,1010L530,929L761,958L786,447L920,360Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="1732"
+                android:endY="1732">
+                <item android:offset="0.0" android:color="#DD211F" />
+                <item android:offset="0.46" android:color="#DD1E25" />
+                <item android:offset="0.75" android:color="#DC1C2B" />
+                <item android:offset="1.0" android:color="#D81C2B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M727.4,444C726.56,380.98 778.93,328.77 841.8,329.1C905.46,329.14 956.47,381.43 956,445V662.9C1015.24,650.24 1072.75,687.29 1089.35,745.35C1146.66,740.14 1194.67,775.65 1211.4,830C1274.37,837.05 1314.24,887.58 1311.41,950L1311.45,1110C1321.07,1264.29 1195.95,1396.38 1043,1403.2C1016.02,1402.85 988.98,1402.98 962,1403.15C853.86,1400.47 775.93,1336.21 716,1257C640.23,1162.61 575.17,1082.56 469.3,1019.1C445.73,1004.52 420.5,967.74 420.85,938.9C415.36,892.02 505.65,848.43 546.5,852C615.43,850.73 678.04,900 727.75,942.35L727.4,444Z" />
+</vector>

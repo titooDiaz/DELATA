@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -27,6 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.delata.BuildConfig
 import com.delata.data.repository.UserPreferences
+import com.delata.ui.components.Delata3DAccessibilityIcon
+import com.delata.ui.components.Delata3DPrivacyIcon
+import com.delata.ui.components.Delata3DSoundIcon
+import com.delata.ui.components.DelataBackButton
 import com.delata.ui.components.DelataButton
 import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
@@ -60,13 +63,8 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(DelataSpacing.Md)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DelataButton(
-                text = "←",
+            DelataBackButton(
                 onClick = onBack,
-                style = DelataButtonStyle.SECONDARY,
-                height = 44.dp,
-                depth = 3.dp,
-                modifier = Modifier.width(64.dp),
                 onTapFeedback = onTapFeedback
             )
             Spacer(Modifier.width(12.dp))
@@ -78,7 +76,11 @@ fun SettingsScreen(
         }
 
         DelataCard(contentPadding = PaddingValues(18.dp), shadowOffset = 4.dp) {
-            Text("🔊 Sonido y vibración", style = MaterialTheme.typography.titleLarge, color = DelataColors.InkBlack)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Delata3DSoundIcon()
+                Spacer(Modifier.width(10.dp))
+                Text("Sonido y vibración", style = MaterialTheme.typography.titleLarge, color = DelataColors.InkBlack)
+            }
             Spacer(Modifier.height(10.dp))
             SettingToggleRow("Efectos de sonido", "Tap, cartas, revelaciones y premios", prefs.soundEnabled, onSoundChange)
             SettingToggleRow("Sonidos de tensión", "Tic-tac final y suspenso", prefs.tensionSoundEnabled, onTensionSoundChange)
@@ -106,48 +108,14 @@ fun SettingsScreen(
         }
 
         DelataCard(contentPadding = PaddingValues(18.dp), shadowOffset = 4.dp) {
-            Text("♿ Accesibilidad", style = MaterialTheme.typography.titleLarge, color = DelataColors.InkBlack)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Delata3DAccessibilityIcon()
+                Spacer(Modifier.width(10.dp))
+                Text("Accesibilidad", style = MaterialTheme.typography.titleLarge, color = DelataColors.InkBlack)
+            }
             Spacer(Modifier.height(10.dp))
             SettingToggleRow("Reducir animaciones", "Evita sacudidas y giros rápidos", prefs.reduceAnimations, onReduceAnimationsChange)
             SettingToggleRow("Desactivar partículas", "Oculta confeti y emojis flotantes", prefs.disableParticles, onDisableParticlesChange)
-        }
-
-        if (BuildConfig.DEBUG) {
-            DelataCard(
-                contentPadding = PaddingValues(18.dp),
-                shadowOffset = 4.dp,
-                borderColor = DelataColors.Purple,
-                shadowColor = DelataColors.Purple.copy(alpha = 0.25f)
-            ) {
-                Text("🧪 Conexión Firebase (Debug)", style = MaterialTheme.typography.titleLarge, color = DelataColors.PurpleDark)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = when {
-                        isEmulatorActive -> "Usando Firebase Emulator Suite local."
-                        firebaseConfigured -> "Firebase Spark detectado vía google-services.json."
-                        else -> "Sin google-services.json. Agrega el archivo en app/ o activa el emulador local."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DelataColors.InkMuted
-                )
-                Spacer(Modifier.height(8.dp))
-                SettingToggleRow(
-                    "Usar Emulador Local",
-                    "Puertos 9000 (RTDB) y 9099 (Auth)",
-                    prefs.useLocalEmulator,
-                    onUseEmulatorChange
-                )
-                if (prefs.useLocalEmulator) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = prefs.emulatorHost,
-                        onValueChange = onEmulatorHostChange,
-                        label = { Text("Host del emulador (ej. 10.0.2.2)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
         }
 
         DelataCard(
@@ -155,7 +123,11 @@ fun SettingsScreen(
             shadowOffset = 4.dp,
             containerColor = DelataColors.CreamWarm
         ) {
-            Text("🛡️ Privacidad y convivencia", style = MaterialTheme.typography.titleLarge, color = DelataColors.InkBlack)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Delata3DPrivacyIcon()
+                Spacer(Modifier.width(10.dp))
+                Text("Privacidad y convivencia", style = MaterialTheme.typography.titleLarge, color = DelataColors.InkBlack)
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "DELATA usa únicamente autenticación anónima. No pedimos correo, teléfono, ubicación, cámara ni contactos. " +

@@ -79,6 +79,7 @@ fun DelataButton(
     style: DelataButtonStyle = DelataButtonStyle.PRIMARY,
     enabled: Boolean = true,
     leadingEmoji: String? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
     height: Dp = 56.dp,
     depth: Dp = 5.dp,
     shape: Shape = DelataShapes.Medium,
@@ -145,23 +146,28 @@ fun DelataButton(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                if (leadingEmoji != null) {
-                    Text(text = leadingEmoji, fontSize = 18.sp)
+                if (leadingIcon != null) {
+                    leadingIcon()
+                    Spacer(modifier = Modifier.width(8.dp))
+                } else if (leadingEmoji != null) {
+                    Delata3DEmojiIcon(emoji = leadingEmoji, size = 20.dp)
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (text.isNotEmpty()) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
 }
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+internal data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 fun DelataCard(

@@ -3,7 +3,6 @@ package com.delata.presentation.home
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,7 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.delata.ui.components.Delata3DGearIcon
+import com.delata.ui.components.Delata3DSpyIcon
+import com.delata.ui.components.Delata3DTestIcon
 import com.delata.ui.components.DelataButton
 import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
@@ -53,47 +54,41 @@ fun HomeScreen(
             .padding(horizontal = DelataSpacing.Lg, vertical = DelataSpacing.Md),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top status pill + Settings button
+        // Top status pill (only if emulator) + Settings button
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = if (isEmulatorActive) Arrangement.SpaceBetween else Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = DelataShapes.Pill,
-                color = when {
-                    isEmulatorActive -> DelataColors.PurpleSoft
-                    firebaseConfigured -> DelataColors.GreenSoft
-                    else -> DelataColors.YellowSoft
-                },
-                border = BorderStroke(
-                    1.5.dp,
-                    when {
-                        isEmulatorActive -> DelataColors.Purple
-                        firebaseConfigured -> DelataColors.Green
-                        else -> DelataColors.YellowDark
+            if (isEmulatorActive) {
+                Surface(
+                    shape = DelataShapes.Pill,
+                    color = DelataColors.PurpleSoft,
+                    border = BorderStroke(1.5.dp, DelataColors.Purple)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Delata3DTestIcon(size = 16.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Emulador Local",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DelataColors.InkBlack
+                        )
                     }
-                )
-            ) {
-                Text(
-                    text = when {
-                        isEmulatorActive -> "🧪 Emulador Local"
-                        firebaseConfigured -> "● Spark Conectado"
-                        else -> "⚙️ Configurar Firebase"
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DelataColors.InkBlack
-                )
+                }
             }
             DelataButton(
-                text = "⚙️",
+                text = "",
                 onClick = onSettings,
                 style = DelataButtonStyle.SECONDARY,
                 height = 44.dp,
                 depth = 3.dp,
-                modifier = Modifier.width(64.dp),
-                onTapFeedback = onTapFeedback
+                modifier = Modifier.width(54.dp),
+                onTapFeedback = onTapFeedback,
+                leadingIcon = { Delata3DGearIcon(size = 22.dp) }
             )
         }
 
@@ -130,7 +125,7 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Text(text = "🕵️", fontSize = 24.sp)
+                Delata3DSpyIcon(size = 28.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = "Todos tienen secretos.\nTus amigos tienen pruebas.",
@@ -193,18 +188,6 @@ fun HomeScreen(
                 depth = 4.dp,
                 modifier = Modifier.weight(1f),
                 onTapFeedback = onTapFeedback
-            )
-        }
-
-        Spacer(Modifier.height(DelataSpacing.Xl))
-
-        // Honest Zero-Cost Badge
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Multijugador en tiempo real • Sin anuncios • $0/mes",
-                style = MaterialTheme.typography.bodySmall,
-                color = DelataColors.InkMuted,
-                textAlign = TextAlign.Center
             )
         }
     }

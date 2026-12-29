@@ -132,28 +132,34 @@ class DelataRepository(
                 }
             }
             if (created) {
-                val updates = mapOf<String, Any>(
-                    "${FirebasePaths.settings(code)}" to GameSettings().toMap(),
-                    "${FirebasePaths.player(code, uid)}" to mapOf(
-                        "uid" to uid,
-                        "name" to cleanName,
-                        "avatarId" to avatarId,
-                        "isHost" to true,
-                        "isReady" to true,
-                        "isConnected" to true,
-                        "isKicked" to false,
-                        "joinedAt" to ServerValue.TIMESTAMP,
-                        "lastSeenAt" to ServerValue.TIMESTAMP
-                    ),
-                    "${FirebasePaths.gameState(code)}" to GameState(
-                        phase = GamePhase.LOBBY,
-                        version = 1L,
-                        coordinatorUid = uid
-                    ).toMap(),
-                    "${FirebasePaths.progress(code)}" to mapOf("eligibleCount" to 1)
-                )
                 return runCatching {
-                    db.reference.updateChildren(updates).await()
+                    // Step 1: write settings & host player first so RTDB rules evaluating
+                    // root.child('.../players/' + auth.uid).exists() succeed on step 2.
+                    val step1 = mapOf<String, Any>(
+                        FirebasePaths.settings(code) to GameSettings().toMap(),
+                        FirebasePaths.player(code, uid) to mapOf(
+                            "uid" to uid,
+                            "name" to cleanName,
+                            "avatarId" to avatarId,
+                            "isHost" to true,
+                            "isReady" to true,
+                            "isConnected" to true,
+                            "isKicked" to false,
+                            "joinedAt" to ServerValue.TIMESTAMP,
+                            "lastSeenAt" to ServerValue.TIMESTAMP
+                        )
+                    )
+                    db.reference.updateChildren(step1).await()
+
+                    val step2 = mapOf<String, Any>(
+                        FirebasePaths.gameState(code) to GameState(
+                            phase = GamePhase.LOBBY,
+                            version = 1L,
+                            coordinatorUid = uid
+                        ).toMap(),
+                        FirebasePaths.progress(code) to mapOf("eligibleCount" to 1)
+                    )
+                    db.reference.updateChildren(step2).await()
                     code
                 }.fold(
                     onSuccess = { RepoResult.Ok(it) },

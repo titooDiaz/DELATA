@@ -1,0 +1,866 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#fffdf8">
+  <meta name="description" content="Política de privacidad oficial de DELATA. Conoce cómo tratamos y protegemos la información utilizada en nuestra aplicación.">
+  <title>Política de privacidad | DELATA</title>
+
+  <style>
+    :root {
+      --red: #f2343f;
+      --red-dark: #c91e32;
+      --blue: #4b8dff;
+      --yellow: #ffd43b;
+      --paper: #fffdf8;
+      --white: #ffffff;
+      --ink: #24202a;
+      --muted: #77737a;
+      --border: #e5e1da;
+      --shadow: #dedbd5;
+      --nav-height: 68px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: calc(var(--nav-height) + 25px);
+    }
+
+    body {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+      line-height: 1.7;
+      padding-bottom: 40px;
+    }
+
+    a {
+      color: #2868c7;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+
+    a:focus-visible,
+    button:focus-visible {
+      outline: 3px solid var(--blue);
+      outline-offset: 4px;
+    }
+
+    /* NAVBAR */
+
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      width: 100%;
+      background: rgba(255, 253, 248, 0.96);
+      backdrop-filter: blur(14px);
+      border-bottom: 2px solid var(--border);
+    }
+
+    .nav-inner {
+      max-width: 1100px;
+      min-height: var(--nav-height);
+      padding: 0 22px;
+      margin: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--red);
+      text-decoration: none;
+      font-size: 1.25rem;
+      font-weight: 950;
+      letter-spacing: -0.7px;
+      flex-shrink: 0;
+    }
+
+    .nav-brand img {
+      width: 38px;
+      height: 38px;
+      object-fit: contain;
+      border-radius: 10px;
+      filter: drop-shadow(0 3px 0 var(--red-dark));
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      list-style: none;
+    }
+
+    .nav-links a {
+      display: block;
+      padding: 9px 12px;
+      border-radius: 12px;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .nav-links a:hover,
+    .nav-links a.active {
+      background: #fff0ed;
+      color: var(--red);
+    }
+
+    .menu-toggle {
+      display: none;
+      width: 44px;
+      height: 44px;
+      border: 2px solid var(--border);
+      border-radius: 13px;
+      background: white;
+      color: var(--ink);
+      font-size: 1.4rem;
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--shadow);
+    }
+
+    /* CONTENIDO */
+
+    .container {
+      width: min(100% - 32px, 850px);
+      margin: auto;
+    }
+
+    header {
+      text-align: center;
+      padding: 55px 12px 35px;
+    }
+
+    .logo-container {
+      width: 115px;
+      height: 115px;
+      margin: 0 auto 18px;
+    }
+
+    .logo-container img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 27%;
+      filter:
+        drop-shadow(0 7px 0 var(--red-dark))
+        drop-shadow(0 10px 3px rgba(0, 0, 0, 0.13));
+    }
+
+    .brand {
+      color: var(--red);
+      font-size: clamp(2.7rem, 9vw, 4rem);
+      font-weight: 950;
+      letter-spacing: -2px;
+      line-height: 1.1;
+      text-shadow: 0 3px 0 rgba(201, 30, 50, 0.13);
+    }
+
+    .tagline {
+      margin-top: 8px;
+      font-size: 1.1rem;
+      font-weight: 650;
+    }
+
+    .subtitle {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .main-card {
+      background: var(--white);
+      border: 2px solid var(--border);
+      border-radius: 25px;
+      padding: clamp(22px, 5vw, 42px);
+      box-shadow: 0 7px 0 var(--shadow);
+      margin-bottom: 35px;
+    }
+
+    .last-update {
+      display: inline-block;
+      background: #fff5df;
+      border: 1px solid #e8d47a;
+      border-radius: 12px;
+      padding: 8px 13px;
+      font-size: 0.83rem;
+      font-weight: 700;
+      margin-bottom: 22px;
+    }
+
+    h1 {
+      font-size: clamp(1.8rem, 6vw, 2.5rem);
+      line-height: 1.2;
+      margin-bottom: 15px;
+      letter-spacing: -1px;
+    }
+
+    h2 {
+      font-size: 1.35rem;
+      margin: 35px 0 12px;
+      line-height: 1.35;
+      scroll-margin-top: calc(var(--nav-height) + 25px);
+    }
+
+    h3 {
+      font-size: 1.05rem;
+      margin: 20px 0 8px;
+    }
+
+    p {
+      margin-bottom: 13px;
+    }
+
+    ul {
+      padding-left: 23px;
+      margin: 10px 0 18px;
+    }
+
+    li {
+      margin-bottom: 8px;
+      padding-left: 3px;
+    }
+
+    .intro {
+      font-size: 1.05rem;
+      color: #514d55;
+      margin-bottom: 25px;
+    }
+
+    .notice {
+      background: #fff7e9;
+      border: 2px solid #e7d17a;
+      border-radius: 17px;
+      padding: 18px;
+      margin: 22px 0;
+      box-shadow: 0 4px 0 #eadcae;
+    }
+
+    .notice strong {
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    .blue-notice {
+      background: #edf4ff;
+      border-color: #a9c9ff;
+      box-shadow: 0 4px 0 #d1e2ff;
+    }
+
+    .section-divider {
+      height: 2px;
+      background: #f0eee9;
+      margin: 28px 0;
+    }
+
+    .contact-card {
+      background: #fff5f3;
+      border: 2px solid #f2b5b3;
+      border-radius: 18px;
+      padding: 20px;
+      margin-top: 20px;
+    }
+
+    .contact-card p:last-child {
+      margin-bottom: 0;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+      padding: 20px 10px;
+    }
+
+    .footer-brand {
+      color: var(--red);
+      font-weight: 950;
+      font-size: 1.3rem;
+      margin-bottom: 5px;
+    }
+
+    /* RESPONSIVE */
+
+    @media (max-width: 850px) {
+      .nav-inner {
+        padding: 0 16px;
+      }
+
+      .menu-toggle {
+        display: grid;
+        place-items: center;
+      }
+
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: calc(100% + 1px);
+        left: 0;
+        right: 0;
+        max-height: min(70vh, 520px);
+        overflow-y: auto;
+        background: var(--paper);
+        border-bottom: 2px solid var(--border);
+        padding: 12px 16px 18px;
+        box-shadow: 0 8px 15px rgba(0, 0, 0, 0.07);
+        flex-direction: column;
+        align-items: stretch;
+        gap: 3px;
+      }
+
+      .nav-links.open {
+        display: flex;
+      }
+
+      .nav-links a {
+        padding: 12px 14px;
+        font-size: 0.92rem;
+        white-space: normal;
+      }
+    }
+
+    @media (max-width: 480px) {
+      :root {
+        --nav-height: 60px;
+      }
+
+      .container {
+        width: calc(100% - 22px);
+      }
+
+      header {
+        padding-top: 35px;
+      }
+
+      .logo-container {
+        width: 100px;
+        height: 100px;
+      }
+
+      .main-card {
+        border-radius: 19px;
+        padding: 22px 18px;
+      }
+
+      .tagline {
+        font-size: 1rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      *::before,
+      *::after {
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar" aria-label="Navegación de la política de privacidad">
+    <div class="nav-inner">
+
+      <a class="nav-brand" href="#inicio" aria-label="DELATA, inicio">
+        <img src="logo.svg" alt="">
+        DELATA
+      </a>
+
+      <button
+        class="menu-toggle"
+        id="menuToggle"
+        type="button"
+        aria-label="Abrir menú"
+        aria-expanded="false"
+        aria-controls="navLinks"
+      >
+        ☰
+      </button>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#introduccion">Introducción</a></li>
+        <li><a href="#datos">Datos</a></li>
+        <li><a href="#uso">Uso</a></li>
+        <li><a href="#comparticion">Compartición</a></li>
+        <li><a href="#terceros">Terceros</a></li>
+        <li><a href="#almacenamiento">Almacenamiento</a></li>
+        <li><a href="#seguridad">Seguridad</a></li>
+        <li><a href="#derechos">Tus derechos</a></li>
+        <li><a href="#menores">Menores</a></li>
+        <li><a href="#cambios">Cambios</a></li>
+        <li><a href="#contacto">Contacto</a></li>
+      </ul>
+
+    </div>
+  </nav>
+
+  <div class="container">
+
+    <header id="inicio">
+      <div class="logo-container">
+        <img src="logo.svg" alt="Logo de DELATA">
+      </div>
+
+      <div class="brand">DELATA</div>
+      <div class="tagline">Tus amigos saben demasiado.</div>
+      <div class="subtitle">Política de privacidad</div>
+    </header>
+
+    <main class="main-card">
+
+      <div class="last-update">
+        Última actualización: 29 de diciembre de 2026
+      </div>
+
+      <h1>Política de privacidad</h1>
+
+      <p class="intro">
+        En DELATA creemos que jugar con amigos debe ser divertido,
+        no una razón para preocuparse por la privacidad. Esta política
+        explica qué información puede tratar nuestra aplicación,
+        para qué la utilizamos y qué opciones tienes sobre tus datos.
+      </p>
+
+      <section id="introduccion">
+        <h2>1. Introducción</h2>
+        <p>
+          DELATA es una aplicación de entretenimiento multijugador
+          en la que los usuarios pueden crear partidas, unirse a salas,
+          proponer preguntas y votar por otros participantes.
+        </p>
+        <p>
+          Esta Política de Privacidad se aplica a la aplicación móvil
+          DELATA y a los servicios relacionados con su funcionamiento.
+        </p>
+        <p>
+          La aplicación está diseñada para utilizar la información
+          necesaria para permitir el funcionamiento de las partidas
+          y ofrecer una experiencia de juego adecuada.
+        </p>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="datos">
+        <h2>2. Información que recopilamos</h2>
+        <p>
+          Dependiendo de las funciones que utilices, DELATA puede
+          tratar las siguientes categorías de información:
+        </p>
+
+        <h3>2.1. Información proporcionada por el usuario</h3>
+        <ul>
+          <li><strong>Nombre o apodo:</strong> el nombre que eliges para identificarte dentro de una partida.</li>
+          <li><strong>Avatar:</strong> el personaje o imagen que seleccionas para representarte.</li>
+          <li><strong>Preguntas:</strong> el contenido que escribes y envías durante las partidas.</li>
+          <li><strong>Votos:</strong> las selecciones que realizas al participar en las rondas.</li>
+          <li><strong>Información de la partida:</strong> códigos de sala, identificadores de jugadores, estado de rondas y resultados.</li>
+        </ul>
+
+        <h3>2.2. Información de funcionamiento</h3>
+        <p>
+          Para permitir el funcionamiento de las salas multijugador,
+          la aplicación puede procesar identificadores técnicos
+          asociados a la sesión o al usuario, como identificadores
+          anónimos de autenticación.
+        </p>
+        <p>
+          Los proveedores de infraestructura también pueden tratar
+          información técnica necesaria para prestar sus servicios,
+          como direcciones IP, información del dispositivo,
+          registros de actividad y datos de seguridad, de acuerdo
+          con sus propias políticas.
+        </p>
+
+        <h3>2.3. Información que no solicitamos</h3>
+        <p>
+          DELATA no necesita que proporciones tu nombre legal,
+          documento de identidad, dirección física, información
+          bancaria o contraseñas de otras plataformas para participar.
+        </p>
+        <p>
+          No solicitamos acceso a la cámara, micrófono o ubicación
+          precisa como requisito para jugar.
+        </p>
+
+        <div class="notice">
+          <strong>Importante</strong>
+          No escribas contraseñas, datos bancarios, documentos de
+          identidad ni información privada de otras personas en
+          las preguntas o nombres de las partidas.
+        </div>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="uso">
+        <h2>3. Cómo utilizamos la información</h2>
+        <p>La información se utiliza para:</p>
+        <ul>
+          <li>Crear y gestionar salas de juego.</li>
+          <li>Permitir que otros participantes se unan mediante códigos.</li>
+          <li>Identificar a los jugadores dentro de una partida.</li>
+          <li>Guardar y sincronizar preguntas y respuestas.</li>
+          <li>Registrar votos y calcular resultados.</li>
+          <li>Mostrar estadísticas y reconocimientos del juego.</li>
+          <li>Mantener la conexión y sincronización entre participantes.</li>
+          <li>Detectar errores y proteger el funcionamiento del servicio.</li>
+          <li>Prevenir usos abusivos o actividades que afecten a otros jugadores.</li>
+        </ul>
+        <p>
+          No utilizamos el contenido de las partidas para vender
+          perfiles personales ni para elaborar perfiles publicitarios
+          basados en información sensible.
+        </p>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="comparticion">
+        <h2>4. Compartición de datos</h2>
+        <p>
+          DELATA no vende tus datos personales. Sin embargo,
+          determinada información debe compartirse para que el
+          juego multijugador funcione correctamente.
+        </p>
+
+        <h3>4.1. Otros participantes</h3>
+        <p>
+          Cuando entras en una sala, otros participantes pueden
+          visualizar la información necesaria para jugar, como
+          tu apodo, avatar, preguntas y resultados que el juego
+          revele durante la partida.
+        </p>
+        <p>
+          La visibilidad de los votos depende de la etapa de la ronda
+          y de las reglas de la partida.
+        </p>
+
+        <h3>4.2. Proveedores de servicios</h3>
+        <p>
+          Podemos compartir información con proveedores tecnológicos
+          que permiten operar la aplicación, exclusivamente en la
+          medida necesaria para prestar sus servicios.
+        </p>
+
+        <h3>4.3. Obligaciones legales</h3>
+        <p>
+          Podremos divulgar información cuando sea necesario para
+          cumplir una obligación legal, responder a una solicitud
+          válida de una autoridad competente o proteger los derechos,
+          la seguridad y la integridad de los usuarios y del servicio.
+        </p>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="terceros">
+        <h2>5. Servicios de terceros</h2>
+        <p>
+          DELATA utiliza infraestructura tecnológica de terceros
+          para determinadas funciones de la aplicación.
+        </p>
+
+        <h3>Firebase de Google</h3>
+        <p>
+          La aplicación puede utilizar servicios de Firebase para
+          gestionar sesiones anónimas y sincronizar información
+          de las partidas en tiempo real.
+        </p>
+        <ul>
+          <li><strong>Firebase Authentication:</strong> permite gestionar la identificación técnica de las sesiones, incluyendo autenticación anónima.</li>
+          <li><strong>Firebase Realtime Database:</strong> permite sincronizar información de las salas, jugadores, preguntas, votos y resultados.</li>
+        </ul>
+
+        <p>
+          Estos servicios son proporcionados por Google y pueden
+          tratar información técnica necesaria para su funcionamiento,
+          conforme a sus propias condiciones y políticas.
+        </p>
+
+        <ul>
+          <li>
+            <a href="https://policies.google.com/privacy"
+               target="_blank" rel="noopener noreferrer">
+              Política de privacidad de Google
+            </a>
+          </li>
+          <li>
+            <a href="https://firebase.google.com/support/privacy"
+               target="_blank" rel="noopener noreferrer">
+              Privacidad y seguridad en Firebase
+            </a>
+          </li>
+        </ul>
+
+        <div class="notice blue-notice">
+          <strong>Sobre los servicios externos</strong>
+          DELATA no controla las políticas de privacidad de los
+          proveedores externos. Consulta sus documentos oficiales
+          para conocer cómo tratan la información técnica.
+        </div>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="almacenamiento">
+        <h2>6. Almacenamiento y conservación de datos</h2>
+        <p>
+          La información necesaria para el funcionamiento de las
+          partidas puede almacenarse temporalmente en los servicios
+          de infraestructura utilizados por DELATA.
+        </p>
+        <p>
+          Los datos relacionados con una partida se conservarán
+          durante el tiempo necesario para permitir su funcionamiento
+          y de acuerdo con las reglas de conservación configuradas
+          para el servicio.
+        </p>
+        <p>
+          Los registros técnicos gestionados por proveedores externos
+          pueden conservarse durante los periodos establecidos por
+          dichos proveedores.
+        </p>
+        <p>
+          Cuando la información deja de ser necesaria, deberá
+          eliminarse o dejar de estar asociada a una persona
+          identificable, salvo que exista una obligación legal
+          de conservarla.
+        </p>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="seguridad">
+        <h2>7. Seguridad de la información</h2>
+        <p>
+          Aplicamos medidas técnicas y organizativas razonables
+          para proteger la información utilizada por DELATA frente
+          a accesos no autorizados, alteraciones, divulgaciones
+          o pérdidas.
+        </p>
+        <ul>
+          <li>Reglas de acceso a la base de datos.</li>
+          <li>Control de permisos según el estado de la partida.</li>
+          <li>Identificación de sesiones y jugadores.</li>
+          <li>Validación de operaciones del juego.</li>
+          <li>Uso de conexiones cifradas proporcionadas por la infraestructura.</li>
+        </ul>
+        <p>
+          Ningún sistema conectado a Internet puede garantizar
+          una seguridad absoluta. Aunque trabajamos para proteger
+          la información, no podemos asegurar que nunca se produzca
+          un incidente de seguridad.
+        </p>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="derechos">
+        <h2>8. Tus derechos y eliminación de datos</h2>
+        <p>
+          Puedes solicitar información sobre el tratamiento de
+          tus datos personales y ejercer los derechos que te
+          correspondan conforme a la legislación aplicable.
+        </p>
+        <ul>
+          <li>Solicitar acceso a tus datos personales.</li>
+          <li>Solicitar la corrección de información incorrecta.</li>
+          <li>Solicitar la eliminación de información asociada a ti.</li>
+          <li>Solicitar información sobre el tratamiento de tus datos.</li>
+          <li>Presentar una reclamación ante la autoridad competente.</li>
+        </ul>
+
+        <h3>¿Cómo solicitar la eliminación de tus datos?</h3>
+        <p>
+          Puedes enviar una solicitud al correo de contacto indicado
+          en esta política. Incluye información suficiente para
+          identificar la solicitud, pero evita enviar contraseñas,
+          documentos de identidad u otros datos innecesarios.
+        </p>
+        <p>
+          Revisaremos la solicitud y procederemos de acuerdo con
+          la legislación aplicable y las posibilidades técnicas
+          de los servicios utilizados.
+        </p>
+        <p>
+          Es posible que cierta información deba conservarse
+          temporalmente por motivos legales, de seguridad o
+          prevención de abusos.
+        </p>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="menores">
+        <h2>9. Privacidad de menores</h2>
+        <p>
+          DELATA no está diseñada específicamente para niños ni
+          dirige intencionalmente su contenido a menores de la
+          edad mínima aplicable en su jurisdicción.
+        </p>
+        <p>
+          No recopilamos conscientemente información personal
+          de menores cuando la legislación aplicable exige
+          autorización parental.
+        </p>
+        <p>
+          Si consideras que un menor ha proporcionado información
+          personal de manera inapropiada, puedes comunicarte
+          con nosotros mediante el correo indicado en esta política.
+        </p>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="cambios">
+        <h2>10. Cambios en esta política</h2>
+        <p>
+          Podemos actualizar esta Política de Privacidad cuando
+          se incorporen nuevas funciones, cambien los servicios
+          tecnológicos utilizados o sea necesario adaptarla a
+          requisitos legales.
+        </p>
+        <p>
+          La versión vigente estará disponible en esta misma
+          dirección web e indicará su fecha de última actualización.
+        </p>
+        <p>
+          Si realizamos cambios importantes en la forma en que
+          tratamos la información, procuraremos informar a los
+          usuarios mediante los canales disponibles en la aplicación.
+        </p>
+      </section>
+
+      <div class="section-divider"></div>
+
+      <section id="contacto">
+        <h2>11. Contacto</h2>
+        <p>
+          Si tienes preguntas sobre esta política, deseas ejercer
+          tus derechos o necesitas información sobre el tratamiento
+          de tus datos, puedes comunicarte con nosotros.
+        </p>
+
+        <div class="contact-card">
+          <strong>DELATA</strong>
+          <p>Aplicación móvil de entretenimiento multijugador.</p>
+          <p>
+            <strong>Correo electrónico:</strong><br>
+            <a href="mailto:miguelitodiaz169@gmail.com">
+              miguelitodiaz169@gmail.com
+            </a>
+          </p>
+        </div>
+      </section>
+
+    </main>
+
+    <footer>
+      <div class="footer-brand">DELATA</div>
+      Tus amigos saben demasiado.
+      <p>© 2026 DELATA. Todos los derechos reservados.</p>
+    </footer>
+
+  </div>
+
+  <script>
+    const menuToggle = document.getElementById("menuToggle");
+    const navLinks = document.getElementById("navLinks");
+    const links = navLinks.querySelectorAll("a");
+
+    function closeMenu() {
+      navLinks.classList.remove("open");
+      menuToggle.setAttribute("aria-expanded", "false");
+      menuToggle.setAttribute("aria-label", "Abrir menú");
+      menuToggle.textContent = "☰";
+    }
+
+    menuToggle.addEventListener("click", () => {
+      const isOpen = navLinks.classList.toggle("open");
+
+      menuToggle.setAttribute("aria-expanded", String(isOpen));
+      menuToggle.setAttribute(
+        "aria-label",
+        isOpen ? "Cerrar menú" : "Abrir menú"
+      );
+      menuToggle.textContent = isOpen ? "✕" : "☰";
+    });
+
+    links.forEach(link => {
+      link.addEventListener("click", () => {
+        closeMenu();
+      });
+    });
+
+    document.addEventListener("click", event => {
+      if (
+        !navLinks.contains(event.target) &&
+        !menuToggle.contains(event.target)
+      ) {
+        closeMenu();
+      }
+    });
+
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        closeMenu();
+        menuToggle.focus();
+      }
+    });
+
+    // Resaltar la sección visible en el navbar.
+    const sections = document.querySelectorAll("main section[id]");
+
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            links.forEach(link => {
+              const active =
+                link.getAttribute("href") === "#" + entry.target.id;
+
+              link.classList.toggle("active", active);
+
+              if (active) {
+                link.setAttribute("aria-current", "location");
+              } else {
+                link.removeAttribute("aria-current");
+              }
+            });
+          }
+        });
+      }, {
+        rootMargin: "-20% 0px -65% 0px",
+        threshold: 0
+      });
+
+      sections.forEach(section => observer.observe(section));
+    }
+  </script>
+
+</body>
+</html>
