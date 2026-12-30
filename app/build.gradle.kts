@@ -12,16 +12,14 @@ if (file("google-services.json").exists()) {
 
 android {
     namespace = "com.delata"
-    compileSdk {
-        version = release(37)
-    }
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.delata"
         minSdk = 24
-        targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
