@@ -20,16 +20,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delata.domain.game.ResultCalculator
 import com.delata.domain.model.AuthorVisibility
+import com.delata.domain.model.GameState
+import com.delata.domain.model.Player
+import com.delata.domain.model.RoomMetadata
 import com.delata.domain.model.RoomSnapshot
+import com.delata.domain.model.RoundResult
 import com.delata.domain.model.SpecialEvent
 import com.delata.domain.model.VoteVisibility
 import com.delata.ui.animation.DelataConfettiBurst
@@ -45,6 +51,7 @@ import com.delata.ui.components.DelataResultCard
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataShapes
 import com.delata.ui.theme.DelataSpacing
+import com.delata.ui.theme.DelataTheme
 
 @Composable
 fun RevealScreen(
@@ -58,7 +65,7 @@ fun RevealScreen(
     val result = snapshot.currentResult
     val isHost = myUid != null && snapshot.metadata.hostUid == myUid
     val hasMoreQuestions = (snapshot.gameState.roundIndex + 1) < snapshot.gameState.totalQuestionsInCycle
-    val popScale = rememberPopInScale(key = result?.roundKey ?: "empty")
+    val popScaleState = rememberPopInScale(key = result?.roundKey ?: "empty")
 
     Box(
         modifier = Modifier
@@ -101,7 +108,11 @@ fun RevealScreen(
 
             // Winner Card
             DelataCard(
-                modifier = Modifier.scale(popScale),
+                modifier = Modifier.graphicsLayer {
+                    val s = popScaleState.value
+                    scaleX = s
+                    scaleY = s
+                },
                 containerColor = when {
                     result.totalVotes == 0 -> DelataColors.CreamWarm
                     result.isTie -> DelataColors.PurpleSoft
@@ -214,13 +225,15 @@ fun RevealScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 orderedRows.forEach { (player, count) ->
-                    DelataResultCard(
-                        playerName = player.name,
-                        avatarId = player.avatarId,
-                        votes = count,
-                        totalVotes = result.totalVotes,
-                        isWinner = player.uid in result.winnerUids && count > 0
-                    )
+                    key(player.uid) {
+                        DelataResultCard(
+                            playerName = player.name,
+                            avatarId = player.avatarId,
+                            votes = count,
+                            totalVotes = result.totalVotes,
+                            isWinner = player.uid in result.winnerUids && count > 0
+                        )
+                    }
                 }
             }
 
@@ -288,5 +301,48 @@ fun RevealScreen(
         // Floating emoji reactions
         val roundReactions = snapshot.reactions.filter { it.roundKey == snapshot.gameState.roundKey }
         DelataReactionsOverlay(reactions = roundReactions)
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun RevealScreenPreview() {
+    val players = mapOf(
+        "p1" to Player(uid = "p1", name = "Andrés", avatarId = "fox", isHost = true, joinedAt = 1L),
+        "p2" to Player(uid = "p2", name = "Vale", avatarId = "cat", joinedAt = 2L),
+        "p3" to Player(uid = "p3", name = "Mateo", avatarId = "panda", joinedAt = 3L),
+        "p4" to Player(uid = "p4", name = "Lucía", avatarId = "alien", joinedAt = 4L)
+    )
+    val result = RoundResult(
+        roundKey = "c1_r0",
+        cycle = 1,
+        roundIndex = 0,
+        questionId = "q1",
+        questionText = "¿Quién es más probable que mande un audio de 8 minutos?",
+        totalVotes = 4,
+        eligibleCount = 4,
+        counts = mapOf("p2" to 4),
+        winnerUids = listOf("p2"),
+        specialEvent = SpecialEvent.UNANIMITY
+    )
+    DelataTheme {
+        RevealScreen(
+            snapshot = RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "D7K4P", hostUid = "p1"),
+                players = players,
+                gameState = GameState(
+                    cycle = 1,
+                    roundIndex = 0,
+                    totalQuestionsInCycle = 4,
+                    activeRoundKey = "c1_r0"
+                ),
+                currentResult = result
+            ),
+            myUid = "p1",
+            confettiTriggerKey = null,
+            onSendReaction = {},
+            onNext = {},
+            onTapFeedback = {}
+        )
     }
 }

@@ -36,23 +36,45 @@ class HapticManager(context: Context) {
 
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = when (pattern) {
-                    DelataHaptic.TAP ->
-                        VibrationEffect.createOneShot(18, 90)
-                    DelataHaptic.CONFIRM ->
-                        VibrationEffect.createOneShot(38, 175)
-                    DelataHaptic.WARNING ->
-                        VibrationEffect.createWaveform(longArrayOf(0, 35, 65, 35), intArrayOf(0, 150, 0, 180), -1)
-                    DelataHaptic.TICK ->
-                        VibrationEffect.createOneShot(16, 70)
-                    DelataHaptic.SUSPENSE ->
-                        VibrationEffect.createWaveform(longArrayOf(0, 28, 110, 36, 95, 48), intArrayOf(0, 90, 0, 130, 0, 190), -1)
-                    DelataHaptic.REVEAL ->
-                        VibrationEffect.createWaveform(longArrayOf(0, 65, 40, 110), intArrayOf(0, 220, 0, 255), -1)
-                    DelataHaptic.UNANIMITY ->
-                        VibrationEffect.createWaveform(longArrayOf(0, 45, 45, 45, 45, 130), intArrayOf(0, 190, 0, 220, 0, 255), -1)
-                    DelataHaptic.ERROR ->
-                        VibrationEffect.createWaveform(longArrayOf(0, 75, 45, 75), intArrayOf(0, 210, 0, 210), -1)
+                val hasAmplitude = vib.hasAmplitudeControl()
+                val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    when (pattern) {
+                        DelataHaptic.TAP ->
+                            VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                        DelataHaptic.TICK ->
+                            VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+                        DelataHaptic.CONFIRM ->
+                            VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+                        DelataHaptic.WARNING ->
+                            waveform(longArrayOf(0, 35, 65, 35), intArrayOf(0, 150, 0, 180), hasAmplitude)
+                        DelataHaptic.SUSPENSE ->
+                            waveform(longArrayOf(0, 28, 110, 36, 95, 48), intArrayOf(0, 90, 0, 130, 0, 190), hasAmplitude)
+                        DelataHaptic.REVEAL ->
+                            waveform(longArrayOf(0, 65, 40, 110), intArrayOf(0, 220, 0, 255), hasAmplitude)
+                        DelataHaptic.UNANIMITY ->
+                            waveform(longArrayOf(0, 45, 45, 45, 45, 130), intArrayOf(0, 190, 0, 220, 0, 255), hasAmplitude)
+                        DelataHaptic.ERROR ->
+                            waveform(longArrayOf(0, 75, 45, 75), intArrayOf(0, 210, 0, 210), hasAmplitude)
+                    }
+                } else {
+                    when (pattern) {
+                        DelataHaptic.TAP ->
+                            oneShot(18, 90, hasAmplitude)
+                        DelataHaptic.CONFIRM ->
+                            oneShot(38, 175, hasAmplitude)
+                        DelataHaptic.WARNING ->
+                            waveform(longArrayOf(0, 35, 65, 35), intArrayOf(0, 150, 0, 180), hasAmplitude)
+                        DelataHaptic.TICK ->
+                            oneShot(16, 70, hasAmplitude)
+                        DelataHaptic.SUSPENSE ->
+                            waveform(longArrayOf(0, 28, 110, 36, 95, 48), intArrayOf(0, 90, 0, 130, 0, 190), hasAmplitude)
+                        DelataHaptic.REVEAL ->
+                            waveform(longArrayOf(0, 65, 40, 110), intArrayOf(0, 220, 0, 255), hasAmplitude)
+                        DelataHaptic.UNANIMITY ->
+                            waveform(longArrayOf(0, 45, 45, 45, 45, 130), intArrayOf(0, 190, 0, 220, 0, 255), hasAmplitude)
+                        DelataHaptic.ERROR ->
+                            waveform(longArrayOf(0, 75, 45, 75), intArrayOf(0, 210, 0, 210), hasAmplitude)
+                    }
                 }
                 vib.vibrate(effect)
             } else {
@@ -69,4 +91,17 @@ class HapticManager(context: Context) {
             }
         }
     }
+
+    private fun oneShot(durationMs: Long, amplitude: Int, hasAmplitude: Boolean): VibrationEffect =
+        VibrationEffect.createOneShot(
+            durationMs,
+            if (hasAmplitude) amplitude else VibrationEffect.DEFAULT_AMPLITUDE
+        )
+
+    private fun waveform(timings: LongArray, amplitudes: IntArray, hasAmplitude: Boolean): VibrationEffect =
+        if (hasAmplitude) {
+            VibrationEffect.createWaveform(timings, amplitudes, -1)
+        } else {
+            VibrationEffect.createWaveform(timings, -1)
+        }
 }

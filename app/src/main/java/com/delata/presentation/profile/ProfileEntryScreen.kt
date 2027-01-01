@@ -34,6 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,7 @@ import com.delata.domain.game.RoomCodeGenerator
 import com.delata.domain.model.AvatarCatalog
 import com.delata.presentation.EntryMode
 import com.delata.ui.components.DelataAvatar
+import com.delata.ui.components.DelataBackButton
 import com.delata.ui.components.DelataButton
 import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
@@ -74,13 +79,8 @@ fun ProfileEntryScreen(
         verticalArrangement = Arrangement.spacedBy(DelataSpacing.Md)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DelataButton(
-                text = "←",
+            DelataBackButton(
                 onClick = onBack,
-                style = DelataButtonStyle.SECONDARY,
-                height = 44.dp,
-                depth = 3.dp,
-                modifier = Modifier.width(64.dp),
                 onTapFeedback = onTapFeedback
             )
             Spacer(Modifier.width(12.dp))
@@ -169,6 +169,10 @@ fun ProfileEntryScreen(
                                         ),
                                         CircleShape
                                     )
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = "Avatar ${option.label}"
+                                    }
                                     .clickable {
                                         onTapFeedback()
                                         avatarId = option.id

@@ -4,6 +4,13 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import com.delata.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 enum class DelataSound(val resId: Int, val isTension: Boolean = false) {
     TAP(R.raw.sfx_tap),
@@ -22,7 +29,10 @@ enum class DelataSound(val resId: Int, val isTension: Boolean = false) {
     TRANSITION(R.raw.sfx_transition)
 }
 
-class SoundManager(context: Context) {
+class SoundManager(
+    context: Context,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+) {
     private val appContext = context.applicationContext
     private val soundPool: SoundPool = SoundPool.Builder()
         .setMaxStreams(6)
@@ -34,50 +44,73 @@ class SoundManager(context: Context) {
         )
         .build()
 
-    private val loadedIds = mutableMapOf<DelataSound, Int>()
-    private val readySet = mutableSetOf<Int>()
+    private val loadedIds = ConcurrentHashMap<DelataSound, Int>()
+    private val readySet: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val lastPlayedMs = mutableMapOf<DelataSound, Long>()
 
+    @Volatile private var released: Boolean = false
     @Volatile var enabled: Boolean = true
     @Volatile var tensionEnabled: Boolean = true
     @Volatile var volume: Float = 0.85f
 
+    private val loadJob: Job
+
     init {
         soundPool.setOnLoadCompleteListener { _, sampleId, status ->
             if (status == 0) {
-                synchronized(readySet) { readySet.add(sampleId) }
+                readySet.add(sampleId)
             }
         }
-        DelataSound.entries.forEach { sound ->
-            loadedIds[sound] = soundPool.load(appContext, sound.resId, 1)
+        loadJob = scope.launch(Dispatchers.IO) {
+            DelataSound.entries.forEach { sound ->
+                if (released || !isActive) return@launch
+                runCatching {
+                    val id = soundPool.load(appContext, sound.resId, 1)
+                    if (id > 0) {
+                        loadedIds[sound] = id
+                    }
+                }
+            }
         }
     }
 
     fun play(sound: DelataSound) {
-        if (!enabled) return
+        if (released || !enabled) return
         if (sound.isTension && !tensionEnabled) return
-        val now = System.currentTimeMillis()
-        val prev = lastPlayedMs[sound] ?: 0L
-        // Prevent overlapping sound spam (min 45ms between identical effects)
-        if (now - prev < 45L) return
-        lastPlayedMs[sound] = now
 
         val id = loadedIds[sound] ?: return
-        val isReady = synchronized(readySet) { id in readySet }
-        if (!isReady) return
+        if (id !in readySet) return
+
+        val now = System.currentTimeMillis()
+        val shouldPlay = synchronized(lastPlayedMs) {
+            val prev = lastPlayedMs[sound] ?: 0L
+            // Prevent overlapping sound spam (min 45ms between identical effects)
+            if (now - prev < 45L) {
+                false
+            } else {
+                lastPlayedMs[sound] = now
+                true
+            }
+        }
+        if (!shouldPlay) return
+
         val v = volume.coerceIn(0f, 1f)
-        soundPool.play(id, v, v, 1, 0, 1f)
+        runCatching { soundPool.play(id, v, v, 1, 0, 1f) }
     }
 
     fun autoPause() {
-        soundPool.autoPause()
+        if (released) return
+        runCatching { soundPool.autoPause() }
     }
 
     fun autoResume() {
-        soundPool.autoResume()
+        if (released) return
+        runCatching { soundPool.autoResume() }
     }
 
     fun release() {
-        soundPool.release()
+        released = true
+        loadJob.cancel()
+        runCatching { soundPool.release() }
     }
 }

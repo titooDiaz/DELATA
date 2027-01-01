@@ -31,6 +31,7 @@ import com.delata.domain.model.IntensityLevel
 import com.delata.domain.model.LateJoinMode
 import com.delata.domain.model.RevealStyle
 import com.delata.domain.model.VoteVisibility
+import com.delata.ui.components.DelataBackButton
 import com.delata.ui.components.DelataButton
 import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
@@ -55,13 +56,8 @@ fun RoomSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(DelataSpacing.Md)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DelataButton(
-                text = "←",
+            DelataBackButton(
                 onClick = onBack,
-                style = DelataButtonStyle.SECONDARY,
-                height = 44.dp,
-                depth = 3.dp,
-                modifier = Modifier.width(64.dp),
                 onTapFeedback = onTapFeedback
             )
             Spacer(Modifier.width(12.dp))

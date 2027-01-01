@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.delata.ui.components.Delata3DGearIcon
 import com.delata.ui.components.Delata3DSpyIcon
@@ -34,6 +35,7 @@ import com.delata.ui.components.MascotMood
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataShapes
 import com.delata.ui.theme.DelataSpacing
+import com.delata.ui.theme.DelataTheme
 
 @Composable
 fun HomeScreen(
@@ -82,6 +84,7 @@ fun HomeScreen(
             }
             DelataButton(
                 text = "",
+                contentDescription = "Ajustes",
                 onClick = onSettings,
                 style = DelataButtonStyle.SECONDARY,
                 height = 44.dp,
@@ -190,5 +193,21 @@ fun HomeScreen(
                 onTapFeedback = onTapFeedback
             )
         }
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun HomeScreenPreview() {
+    DelataTheme {
+        HomeScreen(
+            firebaseConfigured = true,
+            isEmulatorActive = false,
+            onCreateRoom = {},
+            onJoinRoom = {},
+            onHowToPlay = {},
+            onSettings = {},
+            onTapFeedback = {}
+        )
     }
 }

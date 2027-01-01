@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.delata.BuildConfig
 import com.delata.data.repository.UserPreferences
@@ -39,6 +40,7 @@ import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataSpacing
+import com.delata.ui.theme.DelataTheme
 
 @Composable
 fun SettingsScreen(
@@ -182,6 +184,29 @@ private fun SettingToggleRow(
                 checkedThumbColor = DelataColors.PaperWhite,
                 checkedTrackColor = DelataColors.PrimaryRed
             )
+        )
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun SettingsScreenPreview() {
+    DelataTheme {
+        SettingsScreen(
+            prefs = UserPreferences(),
+            firebaseConfigured = true,
+            isEmulatorActive = false,
+            onSoundChange = {},
+            onTensionSoundChange = {},
+            onVolumeChange = {},
+            onHapticsChange = {},
+            onReduceAnimationsChange = {},
+            onDisableParticlesChange = {},
+            onUseEmulatorChange = {},
+            onEmulatorHostChange = {},
+            onTestFeedback = {},
+            onBack = {},
+            onTapFeedback = {}
         )
     }
 }

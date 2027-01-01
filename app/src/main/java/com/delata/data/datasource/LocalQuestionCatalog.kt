@@ -4,6 +4,8 @@ import android.content.Context
 import com.delata.domain.model.IntensityLevel
 import com.delata.domain.model.LocalQuestion
 import com.delata.domain.model.QuestionCategory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 interface QuestionCatalogSource {
@@ -17,21 +19,32 @@ interface QuestionCatalogSource {
 
 class LocalQuestionCatalog(private val context: Context) : QuestionCatalogSource {
     private val json = Json { ignoreUnknownKeys = true }
+    private val loadLock = Any()
+    private val usedIdsLock = Any()
 
     @Volatile
     private var cached: List<LocalQuestion>? = null
 
     private val usedIds = mutableSetOf<String>()
 
-    fun allQuestions(): List<LocalQuestion> {
-        cached?.let { return it }
-        val loaded = runCatching {
-            val raw = context.assets.open("questions_es.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-            json.decodeFromString<List<LocalQuestion>>(raw).filter { it.enabled }
-        }.getOrDefault(emptyList())
-        cached = loaded
-        return loaded
+    suspend fun preload(): List<LocalQuestion> = withContext(Dispatchers.IO) {
+        loadBlockingIfNeeded()
     }
+
+    private fun loadBlockingIfNeeded(): List<LocalQuestion> {
+        cached?.let { return it }
+        synchronized(loadLock) {
+            cached?.let { return it }
+            val loaded = runCatching {
+                val raw = context.assets.open("questions_es.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                json.decodeFromString<List<LocalQuestion>>(raw).filter { it.enabled }
+            }.getOrDefault(emptyList())
+            cached = loaded
+            return loaded
+        }
+    }
+
+    fun allQuestions(): List<LocalQuestion> = cached ?: loadBlockingIfNeeded()
 
     fun filtered(
         category: QuestionCategory? = null,
@@ -46,14 +59,16 @@ class LocalQuestionCatalog(private val context: Context) : QuestionCatalogSource
     ): LocalQuestion? {
         val pool = filtered(category, maxIntensity)
         if (pool.isEmpty()) return null
-        val fresh = pool.filter { it.id !in usedIds }
-        val source = if (fresh.isNotEmpty()) fresh else {
-            usedIds.removeAll(pool.map { it.id }.toSet())
-            pool
+        return synchronized(usedIdsLock) {
+            val fresh = pool.filter { it.id !in usedIds }
+            val source = if (fresh.isNotEmpty()) fresh else {
+                usedIds.removeAll(pool.map { it.id }.toSet())
+                pool
+            }
+            val pick = source.random()
+            usedIds.add(pick.id)
+            pick
         }
-        val pick = source.random()
-        usedIds.add(pick.id)
-        return pick
     }
 
     fun pickUnique(
@@ -68,6 +83,8 @@ class LocalQuestionCatalog(private val context: Context) : QuestionCatalogSource
     }
 
     override fun resetSession() {
-        usedIds.clear()
+        synchronized(usedIdsLock) {
+            usedIds.clear()
+        }
     }
 }

@@ -26,8 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.delata.ui.components.DelataBackButton
 import com.delata.ui.components.DelataButton
-import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataShapes
@@ -94,13 +94,8 @@ fun HowToPlayScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DelataButton(
-                text = "←",
+            DelataBackButton(
                 onClick = onBack,
-                style = DelataButtonStyle.SECONDARY,
-                height = 44.dp,
-                depth = 3.dp,
-                modifier = Modifier.width(64.dp),
                 onTapFeedback = onTapFeedback
             )
             Spacer(Modifier.width(12.dp))

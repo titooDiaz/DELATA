@@ -1,5 +1,8 @@
 package com.delata.presentation.navigation
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,13 +16,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,6 +56,7 @@ import com.delata.presentation.suspense.SuspenseScreen
 import com.delata.presentation.voting.VotingScreen
 import com.delata.presentation.writing.WritingScreen
 import com.delata.ui.components.DelataDialog
+import com.delata.ui.components.DelataTimer
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataTheme
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +82,23 @@ fun DelataApp(viewModel: GameViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val currentPhase = state.room?.gameState?.phase
+    val isDarkBackground = currentRoute == null ||
+        currentRoute == Routes.SPLASH ||
+        (currentRoute == Routes.ROOM && (
+            currentPhase == GamePhase.STARTING ||
+                currentPhase == GamePhase.SELECTING ||
+                currentPhase == GamePhase.SUSPENSE
+            ))
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !isDarkBackground
+            controller.isAppearanceLightNavigationBars = !isDarkBackground
+        }
+    }
     // Non-saveable so screen rotation never replays the confetti burst.
     var activeConfettiKey by remember { mutableStateOf<String?>(null) }
 
@@ -262,48 +286,60 @@ fun DelataApp(viewModel: GameViewModel) {
                         GamePhase.STARTING -> CollectPhaseTimer(viewModel.timerState) { timer ->
                             StartingCountdownScreen(remainingSeconds = timer.remainingSeconds)
                         }
-                        GamePhase.WRITING -> CollectPhaseTimer(viewModel.timerState) { timer ->
-                            WritingScreen(
-                                snapshot = snap,
-                                myUid = myUid,
-                                draft = state.myDraftQuestion,
-                                remainingSeconds = timer.remainingSeconds,
-                                totalSeconds = timer.totalSeconds,
-                                submitted = state.submittedInCycle == snap.gameState.cycle ||
-                                    (myUid != null && myUid in snap.progress.submittedUids),
-                                suggestion = state.currentSuggestion,
-                                selectedCategory = state.selectedSuggestionCategory,
-                                onDraftChange = viewModel::updateDraftQuestion,
-                                onRequestSuggestion = viewModel::requestSuggestion,
-                                onUseSuggestion = viewModel::useSuggestion,
-                                onUseRandom = viewModel::useRandomDirectly,
-                                onSubmit = viewModel::submitMyQuestion,
-                                onPass = viewModel::passWritingRound,
-                                onTapFeedback = viewModel::feedbackTap
-                            )
-                        }
+                        GamePhase.WRITING -> WritingScreen(
+                            snapshot = snap,
+                            myUid = myUid,
+                            draft = state.myDraftQuestion,
+                            submitted = state.submittedInCycle == snap.gameState.cycle ||
+                                (myUid != null && myUid in snap.progress.submittedUids),
+                            suggestion = state.currentSuggestion,
+                            selectedCategory = state.selectedSuggestionCategory,
+                            onDraftChange = viewModel::updateDraftQuestion,
+                            onRequestSuggestion = viewModel::requestSuggestion,
+                            onUseSuggestion = viewModel::useSuggestion,
+                            onUseRandom = viewModel::useRandomDirectly,
+                            onSubmit = viewModel::submitMyQuestion,
+                            onPass = viewModel::passWritingRound,
+                            onTapFeedback = viewModel::feedbackTap,
+                            timerContent = {
+                                CollectPhaseTimer(viewModel.timerState) { timer ->
+                                    DelataTimer(
+                                        remainingSeconds = timer.remainingSeconds,
+                                        totalSeconds = timer.totalSeconds
+                                    )
+                                }
+                            }
+                        )
                         GamePhase.SELECTING -> SelectingScreen()
-                        GamePhase.PRESENTING -> CollectPhaseTimer(viewModel.timerState) { timer ->
-                            PresentingScreen(
-                                snapshot = snap,
-                                remainingSeconds = timer.remainingSeconds,
-                                totalSeconds = timer.totalSeconds
-                            )
-                        }
-                        GamePhase.VOTING -> CollectPhaseTimer(viewModel.timerState) { timer ->
-                            VotingScreen(
-                                snapshot = snap,
-                                myUid = myUid,
-                                remainingSeconds = timer.remainingSeconds,
-                                totalSeconds = timer.totalSeconds,
-                                myVoteTargetUid = state.mySelectedVoteUid,
-                                myPredictionTargetUid = state.mySelectedPredictionUid,
-                                onVote = viewModel::castVote,
-                                onPassVote = viewModel::passVote,
-                                onPredict = viewModel::castPrediction,
-                                onTapFeedback = viewModel::feedbackTap
-                            )
-                        }
+                        GamePhase.PRESENTING -> PresentingScreen(
+                            snapshot = snap,
+                            timerContent = {
+                                CollectPhaseTimer(viewModel.timerState) { timer ->
+                                    DelataTimer(
+                                        remainingSeconds = timer.remainingSeconds,
+                                        totalSeconds = timer.totalSeconds
+                                    )
+                                }
+                            }
+                        )
+                        GamePhase.VOTING -> VotingScreen(
+                            snapshot = snap,
+                            myUid = myUid,
+                            myVoteTargetUid = state.mySelectedVoteUid,
+                            myPredictionTargetUid = state.mySelectedPredictionUid,
+                            onVote = viewModel::castVote,
+                            onPassVote = viewModel::passVote,
+                            onPredict = viewModel::castPrediction,
+                            onTapFeedback = viewModel::feedbackTap,
+                            timerContent = {
+                                CollectPhaseTimer(viewModel.timerState) { timer ->
+                                    DelataTimer(
+                                        remainingSeconds = timer.remainingSeconds,
+                                        totalSeconds = timer.totalSeconds
+                                    )
+                                }
+                            }
+                        )
                         GamePhase.SUSPENSE -> CollectPhaseTimer(viewModel.timerState) { timer ->
                             SuspenseScreen(
                                 remainingSeconds = timer.remainingSeconds,
@@ -375,4 +411,10 @@ private fun CollectPhaseTimer(
 ) {
     val timer by timerFlow.collectAsStateWithLifecycle()
     content(timer)
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

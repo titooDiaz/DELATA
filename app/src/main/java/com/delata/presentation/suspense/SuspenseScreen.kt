@@ -20,20 +20,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delata.ui.components.DelataMascotBadge
 import com.delata.ui.components.DelataTimer
 import com.delata.ui.components.MascotMood
 import com.delata.ui.theme.DelataColors
+import com.delata.ui.theme.DelataTheme
 import com.delata.ui.theme.LocalDelataMotion
 
 @Composable
@@ -42,15 +45,16 @@ fun SuspenseScreen(
     totalSeconds: Int
 ) {
     val motion = LocalDelataMotion.current
-    val pulseScale = if (motion.reduceAnimations) 1f else {
+    val pulseScaleState: State<Float> = if (motion.reduceAnimations || LocalInspectionMode.current) {
+        remember { mutableFloatStateOf(1f) }
+    } else {
         val t = rememberInfiniteTransition(label = "suspensePulse")
-        val s by t.animateFloat(
+        t.animateFloat(
             initialValue = 0.92f,
             targetValue = 1.18f,
             animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "pulseVal"
         )
-        s
     }
     val headline = if (remainingSeconds <= 1) {
         "ALGUIEN ESTÁ A PUNTO\nDE QUEDAR EXPUESTO."
@@ -70,8 +74,12 @@ fun SuspenseScreen(
             modifier = Modifier
                 .size(280.dp)
                 .align(Alignment.Center)
-                .scale(pulseScale)
-                .alpha(0.22f)
+                .graphicsLayer {
+                    val s = pulseScaleState.value
+                    scaleX = s
+                    scaleY = s
+                    alpha = 0.22f
+                }
                 .clip(CircleShape)
                 .background(DelataColors.PrimaryRed)
         )
@@ -103,5 +111,13 @@ fun SuspenseScreen(
                 color = DelataColors.Yellow
             )
         }
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun SuspenseScreenDarkPreview() {
+    DelataTheme(darkTheme = true) {
+        SuspenseScreen(remainingSeconds = 2, totalSeconds = 3)
     }
 }

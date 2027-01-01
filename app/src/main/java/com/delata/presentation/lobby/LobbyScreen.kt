@@ -4,9 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +23,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,9 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delata.domain.model.Player
+import com.delata.domain.model.RoomMetadata
 import com.delata.domain.model.RoomSnapshot
 import com.delata.ui.components.DelataBottomSheet
 import com.delata.ui.components.DelataButton
@@ -46,6 +47,8 @@ import com.delata.ui.components.DelataPlayerCard
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataShapes
 import com.delata.ui.theme.DelataSpacing
+import com.delata.ui.theme.DelataTheme
+import kotlinx.coroutines.delay
 
 @Composable
 fun LobbyScreen(
@@ -67,6 +70,13 @@ fun LobbyScreen(
     val me = myUid?.let { snapshot.players[it] }
     var copiedBanner by remember { mutableStateOf(false) }
     var managingPlayer by remember { mutableStateOf<Player?>(null) }
+
+    LaunchedEffect(copiedBanner) {
+        if (copiedBanner) {
+            delay(2000L)
+            copiedBanner = false
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -236,7 +246,7 @@ fun LobbyScreen(
                     style = DelataButtonStyle.SECONDARY,
                     height = 38.dp,
                     depth = 2.dp,
-                    modifier = Modifier.width(126.dp),
+                    modifier = Modifier.width(136.dp),
                     onTapFeedback = onTapFeedback
                 )
             }
@@ -245,10 +255,7 @@ fun LobbyScreen(
         // Players List
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             players.forEach { player ->
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn() + scaleIn(initialScale = 0.9f)
-                ) {
+                key(player.uid) {
                     val isMe = player.uid == myUid
                     DelataPlayerCard(
                         player = player,
@@ -334,5 +341,33 @@ fun LobbyScreen(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun LobbyScreenPreview() {
+    val players = mapOf(
+        "p1" to Player(uid = "p1", name = "Andrés", avatarId = "fox", isHost = true, isReady = true, joinedAt = 1L),
+        "p2" to Player(uid = "p2", name = "Vale", avatarId = "cat", isReady = true, joinedAt = 2L),
+        "p3" to Player(uid = "p3", name = "Mateo", avatarId = "panda", isReady = false, joinedAt = 3L),
+        "p4" to Player(uid = "p4", name = "Lucía", avatarId = "alien", isReady = true, joinedAt = 4L)
+    )
+    DelataTheme {
+        LobbyScreen(
+            snapshot = RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "D7K4P", hostUid = "p1"),
+                players = players
+            ),
+            myUid = "p1",
+            onToggleReady = {},
+            onOpenSettings = {},
+            onToggleLock = {},
+            onKickPlayer = {},
+            onTransferHost = {},
+            onStartGame = {},
+            onLeave = {},
+            onTapFeedback = {}
+        )
     }
 }

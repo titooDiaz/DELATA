@@ -39,9 +39,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -80,6 +85,7 @@ fun DelataButton(
     enabled: Boolean = true,
     leadingEmoji: String? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
+    contentDescription: String? = null,
     height: Dp = 56.dp,
     depth: Dp = 5.dp,
     shape: Shape = DelataShapes.Medium,
@@ -98,11 +104,12 @@ fun DelataButton(
         DelataButtonStyle.GHOST_DARK -> Quad(DelataColors.SuspenseSurface, Color(0xFF100C14), DelataColors.PaperWhite, DelataColors.SuspenseBorder)
     }
 
-    val effectiveOffset by animateDpAsState(
+    val effectiveOffsetState = animateDpAsState(
         targetValue = if (pressed && enabled) depth else 0.dp,
         animationSpec = spring(stiffness = 900f, dampingRatio = 0.7f),
         label = "btnPressOffset"
     )
+    val resolvedDescription = contentDescription ?: text
 
     Box(
         modifier = modifier
@@ -110,7 +117,9 @@ fun DelataButton(
             .alpha(if (enabled) 1f else 0.45f)
             .semantics {
                 role = Role.Button
-                contentDescription = text
+                if (resolvedDescription.isNotEmpty()) {
+                    this.contentDescription = resolvedDescription
+                }
             }
             .clickable(
                 enabled = enabled,
@@ -135,11 +144,11 @@ fun DelataButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .offset(y = effectiveOffset)
+                .graphicsLayer { translationY = effectiveOffsetState.value.toPx() }
                 .clip(shape)
                 .background(topColor)
                 .border(BorderStroke(1.5.dp, borderColor), shape)
-                .padding(horizontal = DelataSpacing.Lg),
+                .padding(horizontal = if (text.isEmpty()) 0.dp else DelataSpacing.Sm),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -148,10 +157,10 @@ fun DelataButton(
             ) {
                 if (leadingIcon != null) {
                     leadingIcon()
-                    Spacer(modifier = Modifier.width(8.dp))
+                    if (text.isNotEmpty()) Spacer(modifier = Modifier.width(8.dp))
                 } else if (leadingEmoji != null) {
                     Delata3DEmojiIcon(emoji = leadingEmoji, size = 20.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    if (text.isNotEmpty()) Spacer(modifier = Modifier.width(8.dp))
                 }
                 if (text.isNotEmpty()) {
                     Text(
@@ -294,7 +303,7 @@ fun DelataProgressBar(
     fillColor: Color = DelataColors.PrimaryRed,
     height: Dp = 14.dp
 ) {
-    val animated by animateFloatAsState(
+    val animatedState = animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = tween(220),
         label = "progressFill"
@@ -305,27 +314,33 @@ fun DelataProgressBar(
             .height(height)
             .clip(DelataShapes.Pill)
             .background(trackColor)
+            .drawBehind {
+                val frac = animatedState.value
+                if (frac > 0.01f) {
+                    val fillW = size.width * frac
+                    val radius = size.height / 2f
+                    drawRoundRect(
+                        color = fillColor,
+                        size = Size(fillW, size.height),
+                        cornerRadius = CornerRadius(radius, radius)
+                    )
+                    val padH = 6.dp.toPx()
+                    val padV = 2.dp.toPx()
+                    val stripeW = (fillW - padH * 2f).coerceAtLeast(0f)
+                    if (stripeW > 0f) {
+                        val stripeH = size.height * 0.28f
+                        drawRoundRect(
+                            color = Color.White,
+                            topLeft = Offset(padH, padV),
+                            size = Size(stripeW, stripeH),
+                            cornerRadius = CornerRadius(stripeH / 2f, stripeH / 2f),
+                            alpha = 0.35f
+                        )
+                    }
+                }
+            }
             .border(1.dp, DelataColors.BorderGray.copy(alpha = 0.6f), DelataShapes.Pill)
-    ) {
-        if (animated > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animated)
-                    .height(height)
-                    .clip(DelataShapes.Pill)
-                    .background(fillColor)
-            )
-            // Playful highlight stripe
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animated)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                    .height(height * 0.28f)
-                    .clip(DelataShapes.Pill)
-                    .background(Color.White.copy(alpha = 0.35f))
-            )
-        }
-    }
+    )
 }
 
 @Composable

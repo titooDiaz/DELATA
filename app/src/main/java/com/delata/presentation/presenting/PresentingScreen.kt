@@ -12,24 +12,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delata.domain.game.QuestionNormalizer
 import com.delata.domain.model.AuthorVisibility
-import com.delata.domain.model.GamePhase
+import com.delata.domain.model.GameState
+import com.delata.domain.model.Player
+import com.delata.domain.model.RoomMetadata
 import com.delata.domain.model.RoomSnapshot
 import com.delata.ui.animation.rememberTrembleOffset
 import com.delata.ui.components.DelataCard
@@ -39,6 +44,7 @@ import com.delata.ui.components.MascotMood
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataShapes
 import com.delata.ui.theme.DelataSpacing
+import com.delata.ui.theme.DelataTheme
 import com.delata.ui.theme.LocalDelataMotion
 
 @Composable
@@ -72,7 +78,7 @@ fun StartingCountdownScreen(remainingSeconds: Int) {
 
 @Composable
 fun SelectingScreen() {
-    val tremble = rememberTrembleOffset(enabled = true, amplitude = 4f)
+    val trembleState = rememberTrembleOffset(enabled = true, amplitude = 4f)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -86,7 +92,9 @@ fun SelectingScreen() {
                 size = 96.dp,
                 mood = MascotMood.PEEK,
                 showBadgeBackground = false,
-                modifier = Modifier.offset(x = tremble.dp)
+                modifier = Modifier.graphicsLayer {
+                    translationX = trembleState.value.dp.toPx()
+                }
             )
             Spacer(Modifier.height(16.dp))
             Text(
@@ -109,12 +117,19 @@ fun SelectingScreen() {
 @Composable
 fun PresentingScreen(
     snapshot: RoomSnapshot,
-    remainingSeconds: Int,
-    totalSeconds: Int
+    remainingSeconds: Int = 0,
+    totalSeconds: Int = 0,
+    timerContent: @Composable () -> Unit = {
+        DelataTimer(remainingSeconds = remainingSeconds, totalSeconds = totalSeconds)
+    }
 ) {
     val motion = LocalDelataMotion.current
+    val isPreview = LocalInspectionMode.current
     val flip = remember(snapshot.gameState.roundKey) {
-        Animatable(if (motion.reduceAnimations) 180f else 0f)
+        Animatable(if (motion.reduceAnimations || isPreview) 180f else 0f)
+    }
+    val isFront by remember(flip) {
+        derivedStateOf { flip.value >= 90f }
     }
 
     LaunchedEffect(snapshot.gameState.roundKey) {
@@ -143,7 +158,7 @@ fun PresentingScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            DelataTimer(remainingSeconds = remainingSeconds, totalSeconds = totalSeconds)
+            timerContent()
             Spacer(Modifier.height(12.dp))
             Text(
                 text = "Pregunta ${state.roundIndex + 1} de ${state.totalQuestionsInCycle.coerceAtLeast(1)}",
@@ -162,7 +177,7 @@ fun PresentingScreen(
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (flip.value < 90f) {
+            if (!isFront) {
                 DelataCard(
                     containerColor = DelataColors.PrimaryRed,
                     borderColor = DelataColors.DeepRed,
@@ -233,5 +248,28 @@ fun PresentingScreen(
                 color = DelataColors.InkMuted
             )
         }
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun PresentingScreenPreview() {
+    DelataTheme {
+        PresentingScreen(
+            snapshot = RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "D7K4P", hostUid = "p1"),
+                players = mapOf(
+                    "p1" to Player(uid = "p1", name = "Andrés", avatarId = "fox", isHost = true, joinedAt = 1L)
+                ),
+                gameState = GameState(
+                    cycle = 1,
+                    roundIndex = 1,
+                    totalQuestionsInCycle = 4,
+                    activeQuestionText = "¿Quién es más probable que mande un audio de 8 minutos?"
+                )
+            ),
+            remainingSeconds = 4,
+            totalSeconds = 5
+        )
     }
 }

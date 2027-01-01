@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -27,11 +26,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delata.domain.game.QuestionNormalizer
 import com.delata.domain.model.LocalQuestion
+import com.delata.domain.model.PhaseProgress
+import com.delata.domain.model.Player
 import com.delata.domain.model.QuestionCategory
+import com.delata.domain.model.RoomMetadata
 import com.delata.domain.model.RoomSnapshot
 import com.delata.ui.components.DelataBottomSheet
 import com.delata.ui.components.DelataButton
@@ -45,14 +48,15 @@ import com.delata.ui.components.MascotMood
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataShapes
 import com.delata.ui.theme.DelataSpacing
+import com.delata.ui.theme.DelataTheme
 
 @Composable
 fun WritingScreen(
     snapshot: RoomSnapshot,
     myUid: String?,
     draft: String,
-    remainingSeconds: Int,
-    totalSeconds: Int,
+    remainingSeconds: Int = 0,
+    totalSeconds: Int = 0,
     submitted: Boolean,
     suggestion: LocalQuestion?,
     selectedCategory: QuestionCategory?,
@@ -62,7 +66,10 @@ fun WritingScreen(
     onUseRandom: () -> Unit,
     onSubmit: () -> Unit,
     onPass: () -> Unit,
-    onTapFeedback: () -> Unit
+    onTapFeedback: () -> Unit,
+    timerContent: @Composable () -> Unit = {
+        DelataTimer(remainingSeconds = remainingSeconds, totalSeconds = totalSeconds)
+    }
 ) {
     var showSuggestionSheet by remember { mutableStateOf(false) }
     val doneCount = snapshot.progress.submittedUids.size
@@ -73,13 +80,12 @@ fun WritingScreen(
             .fillMaxSize()
             .background(DelataColors.PaperWhite)
             .safeDrawingPadding()
-            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(DelataSpacing.Lg),
         verticalArrangement = Arrangement.spacedBy(DelataSpacing.Md),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        DelataTimer(remainingSeconds = remainingSeconds, totalSeconds = totalSeconds)
+        timerContent()
 
         Text(
             text = "Ciclo ${snapshot.gameState.cycle} • Escritura secreta",
@@ -301,5 +307,39 @@ fun WritingScreen(
             }
             Spacer(Modifier.height(6.dp))
         }
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun WritingScreenPreview() {
+    val players = mapOf(
+        "p1" to Player(uid = "p1", name = "Andrés", avatarId = "fox", isHost = true, joinedAt = 1L),
+        "p2" to Player(uid = "p2", name = "Vale", avatarId = "cat", joinedAt = 2L),
+        "p3" to Player(uid = "p3", name = "Mateo", avatarId = "panda", joinedAt = 3L),
+        "p4" to Player(uid = "p4", name = "Lucía", avatarId = "alien", joinedAt = 4L)
+    )
+    DelataTheme {
+        WritingScreen(
+            snapshot = RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "D7K4P", hostUid = "p1"),
+                players = players,
+                progress = PhaseProgress(submittedUids = setOf("p2", "p4"), eligibleCount = 4)
+            ),
+            myUid = "p1",
+            draft = "se duerma primero viendo una película",
+            remainingSeconds = 22,
+            totalSeconds = 30,
+            submitted = false,
+            suggestion = null,
+            selectedCategory = null,
+            onDraftChange = {},
+            onRequestSuggestion = {},
+            onUseSuggestion = {},
+            onUseRandom = {},
+            onSubmit = {},
+            onPass = {},
+            onTapFeedback = {}
+        )
     }
 }

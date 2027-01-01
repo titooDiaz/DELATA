@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -43,13 +46,15 @@ fun DelataMascotBadge(
     showBadgeBackground: Boolean = true,
     contentDescriptionText: String = "Logotipo DELATA"
 ) {
-    val bobY = if (mood == MascotMood.IDLE || mood == MascotMood.CELEBRATE) {
+    val bobYState: State<Float> = if (mood == MascotMood.IDLE || mood == MascotMood.CELEBRATE) {
         rememberFloatOffset(
             amplitude = if (mood == MascotMood.CELEBRATE) 9f else 4f,
             durationMs = if (mood == MascotMood.CELEBRATE) 900 else 1900
         )
-    } else 0f
-    val trembleX = rememberTrembleOffset(enabled = mood == MascotMood.TENSE, amplitude = 5f)
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+    val trembleXState: State<Float> = rememberTrembleOffset(enabled = mood == MascotMood.TENSE, amplitude = 5f)
     val tilt = when (mood) {
         MascotMood.POINTING -> -8f
         MascotMood.PEEK -> 10f
@@ -61,8 +66,11 @@ fun DelataMascotBadge(
     Box(
         modifier = modifier
             .size(size)
-            .offset(x = trembleX.dp, y = bobY.dp)
-            .rotate(tilt)
+            .graphicsLayer {
+                translationX = trembleXState.value.dp.toPx()
+                translationY = bobYState.value.dp.toPx()
+                rotationZ = tilt
+            }
             .semantics { contentDescription = contentDescriptionText },
         contentAlignment = Alignment.Center
     ) {
