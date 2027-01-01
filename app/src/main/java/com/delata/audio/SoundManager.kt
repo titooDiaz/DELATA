@@ -69,6 +69,14 @@ class SoundManager(context: Context) {
         soundPool.play(id, v, v, 1, 0, 1f)
     }
 
+    fun autoPause() {
+        soundPool.autoPause()
+    }
+
+    fun autoResume() {
+        soundPool.autoResume()
+    }
+
     fun release() {
         soundPool.release()
     }

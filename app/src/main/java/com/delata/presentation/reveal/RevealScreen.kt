@@ -50,6 +50,7 @@ import com.delata.ui.theme.DelataSpacing
 fun RevealScreen(
     snapshot: RoomSnapshot,
     myUid: String?,
+    confettiTriggerKey: String? = null,
     onSendReaction: (String) -> Unit,
     onNext: () -> Unit,
     onTapFeedback: () -> Unit
@@ -279,9 +280,9 @@ fun RevealScreen(
             }
         }
 
-        // Confetti burst for unanimity / dramatic win
-        if (result != null && result.totalVotes > 0 && !result.isTie) {
-            DelataConfettiBurst(triggerKey = result.roundKey)
+        // Confetti burst triggered once per round via DelataUiEffect.PlayConfetti
+        if (result != null && confettiTriggerKey != null && confettiTriggerKey == result.roundKey) {
+            DelataConfettiBurst(triggerKey = confettiTriggerKey)
         }
 
         // Floating emoji reactions

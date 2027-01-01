@@ -21,6 +21,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -85,10 +89,12 @@ fun SettingsScreen(
             SettingToggleRow("Efectos de sonido", "Tap, cartas, revelaciones y premios", prefs.soundEnabled, onSoundChange)
             SettingToggleRow("Sonidos de tensión", "Tic-tac final y suspenso", prefs.tensionSoundEnabled, onTensionSoundChange)
             Spacer(Modifier.height(6.dp))
-            Text("Volumen (${(prefs.soundVolume * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium, color = DelataColors.InkMuted)
+            var sliderVolume by remember(prefs.soundVolume) { mutableFloatStateOf(prefs.soundVolume) }
+            Text("Volumen (${(sliderVolume * 100).toInt()}%)", style = MaterialTheme.typography.labelMedium, color = DelataColors.InkMuted)
             Slider(
-                value = prefs.soundVolume,
-                onValueChange = onVolumeChange,
+                value = sliderVolume,
+                onValueChange = { sliderVolume = it },
+                onValueChangeFinished = { onVolumeChange(sliderVolume) },
                 valueRange = 0f..1f,
                 colors = SliderDefaults.colors(
                     thumbColor = DelataColors.PrimaryRed,

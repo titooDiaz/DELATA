@@ -6,7 +6,16 @@ import com.delata.domain.model.LocalQuestion
 import com.delata.domain.model.QuestionCategory
 import kotlinx.serialization.json.Json
 
-class LocalQuestionCatalog(private val context: Context) {
+interface QuestionCatalogSource {
+    fun nextSuggestion(
+        category: QuestionCategory? = null,
+        maxIntensity: IntensityLevel = IntensityLevel.FRIENDS
+    ): LocalQuestion?
+
+    fun resetSession()
+}
+
+class LocalQuestionCatalog(private val context: Context) : QuestionCatalogSource {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Volatile
@@ -31,9 +40,9 @@ class LocalQuestionCatalog(private val context: Context) {
         q.intensity <= maxIntensity.level && (category == null || q.categoryEnum == category)
     }
 
-    fun nextSuggestion(
-        category: QuestionCategory? = null,
-        maxIntensity: IntensityLevel = IntensityLevel.FRIENDS
+    override fun nextSuggestion(
+        category: QuestionCategory?,
+        maxIntensity: IntensityLevel
     ): LocalQuestion? {
         val pool = filtered(category, maxIntensity)
         if (pool.isEmpty()) return null
@@ -58,7 +67,7 @@ class LocalQuestionCatalog(private val context: Context) {
         return pool.shuffled(rng).take(count)
     }
 
-    fun resetSession() {
+    override fun resetSession() {
         usedIds.clear()
     }
 }

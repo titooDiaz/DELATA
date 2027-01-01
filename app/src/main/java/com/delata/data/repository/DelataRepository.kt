@@ -54,7 +54,7 @@ sealed interface RepoResult<out T> {
 class DelataRepository(
     private val context: Context,
     private val questionCatalog: LocalQuestionCatalog
-) {
+) : DelataRoomRepository {
     @Volatile
     private var auth: FirebaseAuth? = null
 
@@ -67,10 +67,10 @@ class DelataRepository(
     private var lastQueueBuildKey: String? = null
 
     @Volatile
-    var isEmulatorActive: Boolean = false
+    override var isEmulatorActive: Boolean = false
         private set
 
-    fun isConfigured(useLocalEmulator: Boolean, emulatorHost: String): Boolean {
+    override fun isConfigured(useLocalEmulator: Boolean, emulatorHost: String): Boolean {
         return when (val status = FirebaseBootstrap.resolve(context, useLocalEmulator, emulatorHost)) {
             is FirebaseBootstrap.Status.Ready -> {
                 auth = status.auth
@@ -82,7 +82,7 @@ class DelataRepository(
         }
     }
 
-    fun currentUid(): String? = auth?.currentUser?.uid
+    override fun currentUid(): String? = auth?.currentUser?.uid
 
     private fun requireReady(useLocalEmulator: Boolean, emulatorHost: String): Pair<FirebaseAuth, FirebaseDatabase>? {
         val status = FirebaseBootstrap.resolve(context, useLocalEmulator, emulatorHost)
@@ -109,7 +109,7 @@ class DelataRepository(
         )
     }
 
-    suspend fun createRoom(
+    override suspend fun createRoom(
         playerName: String,
         avatarId: String,
         useLocalEmulator: Boolean,
@@ -182,7 +182,7 @@ class DelataRepository(
         return RepoResult.Err(DelataError.Unexpected("No se pudo generar un código libre. Intenta de nuevo."))
     }
 
-    suspend fun joinRoom(
+    override suspend fun joinRoom(
         rawCode: String,
         playerName: String,
         avatarId: String,
@@ -270,11 +270,93 @@ class DelataRepository(
         }
     }
 
+    override suspend fun isRoomReconnectable(
+        rawCode: String,
+        useLocalEmulator: Boolean,
+        emulatorHost: String
+    ): Boolean {
+        val code = RoomCodeGenerator.normalize(rawCode)
+        if (!RoomCodeGenerator.isValid(code)) return false
+        val authRes = ensureAnonymousAuth(useLocalEmulator, emulatorHost)
+        val uid = (authRes as? RepoResult.Ok)?.value ?: return false
+        val db = database ?: return false
+        return runCatching {
+            val selfSnap = db.getReference(FirebasePaths.player(code, uid)).get().await()
+            if (!selfSnap.exists()) return@runCatching false
+            if (selfSnap.child("isKicked").getValue(Boolean::class.java) == true) return@runCatching false
+            if (selfSnap.child("hasLeft").getValue(Boolean::class.java) == true) return@runCatching false
+
+            val metaSnap = db.getReference(FirebasePaths.metadata(code)).get().await()
+            if (!metaSnap.exists()) return@runCatching false
+            parseMetadata(metaSnap).status == "OPEN"
+        }.getOrDefault(false)
+    }
+
+    override suspend fun reconnectRoom(
+        rawCode: String,
+        useLocalEmulator: Boolean,
+        emulatorHost: String
+    ): RepoResult<String> {
+        val code = RoomCodeGenerator.normalize(rawCode)
+        if (!RoomCodeGenerator.isValid(code)) {
+            return RepoResult.Err(DelataError.InvalidCode)
+        }
+        val authRes = ensureAnonymousAuth(useLocalEmulator, emulatorHost)
+        val uid = when (authRes) {
+            is RepoResult.Ok -> authRes.value
+            is RepoResult.Err -> return authRes
+        }
+        val db = database ?: return RepoResult.Err(DelataError.FirebaseNotConfigured)
+
+        return try {
+            val selfSnap = db.getReference(FirebasePaths.player(code, uid)).get().await()
+            if (!selfSnap.exists()) return RepoResult.Err(DelataError.RoomNotFound)
+            if (selfSnap.child("isKicked").getValue(Boolean::class.java) == true) {
+                return RepoResult.Err(DelataError.Kicked)
+            }
+            if (selfSnap.child("hasLeft").getValue(Boolean::class.java) == true) {
+                return RepoResult.Err(DelataError.RoomClosed)
+            }
+
+            val metaSnap = db.getReference(FirebasePaths.metadata(code)).get().await()
+            if (!metaSnap.exists()) return RepoResult.Err(DelataError.RoomNotFound)
+            if (parseMetadata(metaSnap).status != "OPEN") {
+                return RepoResult.Err(DelataError.RoomClosed)
+            }
+
+            val updates = mapOf<String, Any>(
+                "${FirebasePaths.player(code, uid)}/isConnected" to true,
+                "${FirebasePaths.player(code, uid)}/lastSeenAt" to ServerValue.TIMESTAMP
+            )
+            db.reference.updateChildren(updates).await()
+            RepoResult.Ok(code)
+        } catch (t: Throwable) {
+            RepoResult.Err(FirebaseErrorMapper.fromThrowable(t))
+        }
+    }
+
+    override suspend fun fetchMyRoundChoices(code: String, roundKey: String): PlayerRoundChoices {
+        val db = database ?: return PlayerRoundChoices()
+        val uid = auth?.currentUser?.uid ?: return PlayerRoundChoices()
+        val vote = runCatching {
+            db.getReference(FirebasePaths.playerVote(code, roundKey, uid)).get().await()
+                .child("targetUid").getValue(String::class.java)
+        }.getOrNull()
+        val prediction = runCatching {
+            db.getReference(FirebasePaths.playerPrediction(code, roundKey, uid)).get().await()
+                .child("targetUid").getValue(String::class.java)
+        }.getOrNull()
+        return PlayerRoundChoices(
+            voteTargetUid = vote,
+            predictionTargetUid = prediction
+        )
+    }
+
     /**
      * Observes granular subnodes under `/rooms/{code}/public` + `.info/connected` + `.info/serverTimeOffset`
      * (never listening to global `/rooms` or monolith `public/` to minimize Spark download quota).
      */
-    fun observeRoom(code: String): Flow<RoomSnapshot> = callbackFlow {
+    override fun observeRoom(code: String): Flow<RoomSnapshot> = callbackFlow {
         val db = database ?: run {
             close()
             return@callbackFlow
@@ -528,7 +610,7 @@ class DelataRepository(
         }
     }
 
-    suspend fun setReady(code: String, ready: Boolean) {
+    override suspend fun setReady(code: String, ready: Boolean) {
         val db = database ?: return
         val uid = auth?.currentUser?.uid ?: return
         runCatching {
@@ -536,7 +618,7 @@ class DelataRepository(
         }
     }
 
-    suspend fun updateSettings(code: String, settings: GameSettings): RepoResult<Unit> {
+    override suspend fun updateSettings(code: String, settings: GameSettings): RepoResult<Unit> {
         val db = database ?: return RepoResult.Err(DelataError.FirebaseNotConfigured)
         return runCatching {
             db.getReference(FirebasePaths.settings(code)).setValue(settings.toMap()).await()
@@ -546,14 +628,14 @@ class DelataRepository(
         )
     }
 
-    suspend fun setRoomLocked(code: String, locked: Boolean) {
+    override suspend fun setRoomLocked(code: String, locked: Boolean) {
         val db = database ?: return
         runCatching {
             db.getReference("${FirebasePaths.metadata(code)}/locked").setValue(locked).await()
         }
     }
 
-    suspend fun kickPlayer(code: String, targetUid: String) {
+    override suspend fun kickPlayer(code: String, targetUid: String) {
         val db = database ?: return
         runCatching {
             db.getReference("${FirebasePaths.player(code, targetUid)}/isKicked").setValue(true).await()
@@ -561,7 +643,7 @@ class DelataRepository(
         }
     }
 
-    suspend fun transferHost(code: String, currentHostUid: String, newHostUid: String) {
+    override suspend fun transferHost(code: String, currentHostUid: String, newHostUid: String) {
         val db = database ?: return
         runCatching {
             val updates = mapOf<String, Any>(
@@ -574,7 +656,7 @@ class DelataRepository(
         }
     }
 
-    suspend fun reconcileCoordinatorIfHost(code: String, snapshot: RoomSnapshot): Boolean {
+    override suspend fun reconcileCoordinatorIfHost(code: String, snapshot: RoomSnapshot): Boolean {
         val db = database ?: return false
         val uid = auth?.currentUser?.uid ?: return false
         if (snapshot.metadata.hostUid != uid || snapshot.gameState.coordinatorUid == uid) return false
@@ -588,7 +670,7 @@ class DelataRepository(
      * Automatic host takeover if the current host is marked disconnected,
      * using an atomic transaction on `public/metadata`.
      */
-    suspend fun tryClaimHostIfOffline(code: String, offlineHostUid: String, snapshot: RoomSnapshot): Boolean {
+    override suspend fun tryClaimHostIfOffline(code: String, offlineHostUid: String, snapshot: RoomSnapshot): Boolean {
         val db = database ?: return false
         val uid = auth?.currentUser?.uid ?: return false
         val candidate = snapshot.connectedPlayers.minByOrNull { it.joinedAt } ?: return false
@@ -616,7 +698,7 @@ class DelataRepository(
         return claimed
     }
 
-    suspend fun leaveRoom(code: String, snapshot: RoomSnapshot) {
+    override suspend fun leaveRoom(code: String, snapshot: RoomSnapshot) {
         val db = database ?: return
         val uid = auth?.currentUser?.uid ?: return
         runCatching {
@@ -643,7 +725,7 @@ class DelataRepository(
         }
     }
 
-    suspend fun finishAndCloseRoom(code: String) {
+    override suspend fun finishAndCloseRoom(code: String) {
         val db = database ?: return
         val uid = auth?.currentUser?.uid
         runCatching {
@@ -666,13 +748,13 @@ class DelataRepository(
         }
     }
 
-    suspend fun submitQuestion(
+    override suspend fun submitQuestion(
         code: String,
         cycle: Int,
         questionText: String,
-        category: String = "PERSONALIZADA",
-        markDone: Boolean = true,
-        index: Int = 0
+        category: String,
+        markDone: Boolean,
+        index: Int
     ): RepoResult<Unit> {
         val db = database ?: return RepoResult.Err(DelataError.FirebaseNotConfigured)
         val uid = auth?.currentUser?.uid ?: return RepoResult.Err(DelataError.PermissionDenied)
@@ -704,7 +786,7 @@ class DelataRepository(
         )
     }
 
-    suspend fun passWriting(code: String): RepoResult<Unit> {
+    override suspend fun passWriting(code: String): RepoResult<Unit> {
         val db = database ?: return RepoResult.Err(DelataError.FirebaseNotConfigured)
         val uid = auth?.currentUser?.uid ?: return RepoResult.Err(DelataError.PermissionDenied)
         return runCatching {
@@ -715,7 +797,7 @@ class DelataRepository(
         )
     }
 
-    suspend fun castVote(
+    override suspend fun castVote(
         code: String,
         roundKey: String,
         targetUid: String
@@ -737,7 +819,7 @@ class DelataRepository(
         )
     }
 
-    suspend fun castPrediction(
+    override suspend fun castPrediction(
         code: String,
         roundKey: String,
         targetUid: String
@@ -759,7 +841,7 @@ class DelataRepository(
         )
     }
 
-    suspend fun sendReaction(code: String, roundKey: String, emoji: String) {
+    override suspend fun sendReaction(code: String, roundKey: String, emoji: String) {
         val now = System.currentTimeMillis()
         while (true) {
             val prev = lastReactionSentMs.get()
@@ -785,19 +867,19 @@ class DelataRepository(
      * Optimistic transactional state transition to avoid race conditions between devices.
      * Returns the server-committed [GameState] so chained transitions do not wait on listeners.
      */
-    suspend fun transitionPhase(
+    override suspend fun transitionPhase(
         code: String,
         snapshot: RoomSnapshot,
         targetPhase: GamePhase,
-        resetProgress: Boolean = false,
-        cycleOverride: Int? = null,
-        roundIndexOverride: Int? = null,
-        totalQuestionsOverride: Int? = null,
-        questionId: String? = null,
-        questionText: String? = null,
-        questionAuthorUid: String? = null,
-        questionCategory: String? = null,
-        lastEventType: String? = null
+        resetProgress: Boolean,
+        cycleOverride: Int?,
+        roundIndexOverride: Int?,
+        totalQuestionsOverride: Int?,
+        questionId: String?,
+        questionText: String?,
+        questionAuthorUid: String?,
+        questionCategory: String?,
+        lastEventType: String?
     ): GameState? {
         val db = database ?: return null
         val uid = auth?.currentUser?.uid ?: return null
@@ -875,7 +957,7 @@ class DelataRepository(
      * and moves into `PRESENTING` with the first question.
      * Idempotent by `(cycle, version)` and existing `questionQueue/{cycle}`.
      */
-    suspend fun buildQueueAndPresentFirst(code: String, snapshot: RoomSnapshot): Boolean {
+    override suspend fun buildQueueAndPresentFirst(code: String, snapshot: RoomSnapshot): Boolean {
         val db = database ?: return false
         val cycle = snapshot.gameState.cycle
         val buildKey = "$code:$cycle:${snapshot.gameState.version}"
@@ -980,7 +1062,7 @@ class DelataRepository(
         return false
     }
 
-    suspend fun presentNextQuestionOrCycleResults(code: String, snapshot: RoomSnapshot): Boolean {
+    override suspend fun presentNextQuestionOrCycleResults(code: String, snapshot: RoomSnapshot): Boolean {
         val db = database ?: return false
         val state = snapshot.gameState
 
@@ -1041,7 +1123,7 @@ class DelataRepository(
      * Tally private votes & predictions after voting closes, store public `currentResult` + `history/{roundKey}`,
      * and transition to `REVEALING`.
      */
-    suspend fun tallyVotesAndReveal(code: String, snapshot: RoomSnapshot): Boolean {
+    override suspend fun tallyVotesAndReveal(code: String, snapshot: RoomSnapshot): Boolean {
         val db = database ?: return false
         val state = snapshot.gameState
         val roundKey = state.roundKey
@@ -1107,7 +1189,7 @@ class DelataRepository(
         ) != null
     }
 
-    suspend fun startNextCycle(code: String, snapshot: RoomSnapshot): Boolean {
+    override suspend fun startNextCycle(code: String, snapshot: RoomSnapshot): Boolean {
         val nextCycle = snapshot.gameState.cycle + 1
         val nextPhase = GameStateMachine.nextPhaseAfterStart(snapshot.settings)
         return transitionPhase(
@@ -1124,7 +1206,7 @@ class DelataRepository(
         ) != null
     }
 
-    suspend fun returnToLobby(code: String, snapshot: RoomSnapshot): Boolean =
+    override suspend fun returnToLobby(code: String, snapshot: RoomSnapshot): Boolean =
         transitionPhase(
             code = code,
             snapshot = snapshot,

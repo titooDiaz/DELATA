@@ -25,10 +25,27 @@ data class UserPreferences(
     val language: String = "es",
     val useLocalEmulator: Boolean = false,
     val emulatorHost: String = "10.0.2.2",
-    val hasSeenHowTo: Boolean = false
+    val hasSeenHowTo: Boolean = false,
+    val lastActiveRoomCode: String? = null
 )
 
-class UserPreferencesRepository(private val context: Context) {
+interface PreferencesStore {
+    val preferences: Flow<UserPreferences>
+
+    suspend fun saveProfile(name: String, avatarId: String)
+    suspend fun setSoundEnabled(value: Boolean)
+    suspend fun setTensionSoundEnabled(value: Boolean)
+    suspend fun setSoundVolume(value: Float)
+    suspend fun setHapticsEnabled(value: Boolean)
+    suspend fun setReduceAnimations(value: Boolean)
+    suspend fun setDisableParticles(value: Boolean)
+    suspend fun setUseLocalEmulator(value: Boolean)
+    suspend fun setEmulatorHost(host: String)
+    suspend fun markHowToSeen()
+    suspend fun setLastActiveRoomCode(code: String?)
+}
+
+class UserPreferencesRepository(private val context: Context) : PreferencesStore {
 
     private object Keys {
         val PLAYER_NAME = stringPreferencesKey("player_name")
@@ -43,9 +60,10 @@ class UserPreferencesRepository(private val context: Context) {
         val USE_LOCAL_EMULATOR = booleanPreferencesKey("use_local_emulator")
         val EMULATOR_HOST = stringPreferencesKey("emulator_host")
         val HAS_SEEN_HOWTO = booleanPreferencesKey("has_seen_howto")
+        val LAST_ACTIVE_ROOM_CODE = stringPreferencesKey("last_active_room_code")
     }
 
-    val preferences: Flow<UserPreferences> = context.delataDataStore.data.map { prefs ->
+    override val preferences: Flow<UserPreferences> = context.delataDataStore.data.map { prefs ->
         UserPreferences(
             playerName = prefs[Keys.PLAYER_NAME] ?: "",
             avatarId = prefs[Keys.AVATAR_ID] ?: "fox",
@@ -58,50 +76,61 @@ class UserPreferencesRepository(private val context: Context) {
             language = prefs[Keys.LANGUAGE] ?: "es",
             useLocalEmulator = prefs[Keys.USE_LOCAL_EMULATOR] ?: false,
             emulatorHost = prefs[Keys.EMULATOR_HOST] ?: "10.0.2.2",
-            hasSeenHowTo = prefs[Keys.HAS_SEEN_HOWTO] ?: false
+            hasSeenHowTo = prefs[Keys.HAS_SEEN_HOWTO] ?: false,
+            lastActiveRoomCode = prefs[Keys.LAST_ACTIVE_ROOM_CODE]
         )
     }
 
-    suspend fun saveProfile(name: String, avatarId: String) {
+    override suspend fun saveProfile(name: String, avatarId: String) {
         context.delataDataStore.edit {
             it[Keys.PLAYER_NAME] = name.trim().take(18)
             it[Keys.AVATAR_ID] = avatarId
         }
     }
 
-    suspend fun setSoundEnabled(value: Boolean) {
+    override suspend fun setSoundEnabled(value: Boolean) {
         context.delataDataStore.edit { it[Keys.SOUND_ENABLED] = value }
     }
 
-    suspend fun setTensionSoundEnabled(value: Boolean) {
+    override suspend fun setTensionSoundEnabled(value: Boolean) {
         context.delataDataStore.edit { it[Keys.TENSION_SOUND] = value }
     }
 
-    suspend fun setSoundVolume(value: Float) {
+    override suspend fun setSoundVolume(value: Float) {
         context.delataDataStore.edit { it[Keys.SOUND_VOLUME] = value.coerceIn(0f, 1f) }
     }
 
-    suspend fun setHapticsEnabled(value: Boolean) {
+    override suspend fun setHapticsEnabled(value: Boolean) {
         context.delataDataStore.edit { it[Keys.HAPTICS_ENABLED] = value }
     }
 
-    suspend fun setReduceAnimations(value: Boolean) {
+    override suspend fun setReduceAnimations(value: Boolean) {
         context.delataDataStore.edit { it[Keys.REDUCE_ANIMATIONS] = value }
     }
 
-    suspend fun setDisableParticles(value: Boolean) {
+    override suspend fun setDisableParticles(value: Boolean) {
         context.delataDataStore.edit { it[Keys.DISABLE_PARTICLES] = value }
     }
 
-    suspend fun setUseLocalEmulator(value: Boolean) {
+    override suspend fun setUseLocalEmulator(value: Boolean) {
         context.delataDataStore.edit { it[Keys.USE_LOCAL_EMULATOR] = value }
     }
 
-    suspend fun setEmulatorHost(host: String) {
+    override suspend fun setEmulatorHost(host: String) {
         context.delataDataStore.edit { it[Keys.EMULATOR_HOST] = host.trim().ifBlank { "10.0.2.2" } }
     }
 
-    suspend fun markHowToSeen() {
+    override suspend fun markHowToSeen() {
         context.delataDataStore.edit { it[Keys.HAS_SEEN_HOWTO] = true }
+    }
+
+    override suspend fun setLastActiveRoomCode(code: String?) {
+        context.delataDataStore.edit {
+            if (code.isNullOrBlank()) {
+                it.remove(Keys.LAST_ACTIVE_ROOM_CODE)
+            } else {
+                it[Keys.LAST_ACTIVE_ROOM_CODE] = code.trim().uppercase()
+            }
+        }
     }
 }
