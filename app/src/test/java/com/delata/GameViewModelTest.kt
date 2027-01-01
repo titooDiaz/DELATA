@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.delata.audio.DelataSound
 import com.delata.data.datasource.QuestionCatalogSource
+import com.delata.data.repository.AnonymousSessionResetStatus
 import com.delata.data.repository.DelataRoomRepository
 import com.delata.data.repository.PlayerRoundChoices
 import com.delata.data.repository.PreferencesStore
@@ -536,6 +537,106 @@ class GameViewModelTest {
         runCurrent()
         assertEquals(3, repo.isConfiguredCalls)
     }
+
+    @Test
+    fun resetAnonymousSessionAndLocalData_deletesSessionClearsPrefsAndEmitsToast() = runVmTest {
+        val savedState = SavedStateHandle(
+            mapOf(GameViewModel.KEY_DRAFT_QUESTION to "borrador temporal")
+        )
+        prefs.seed(
+            UserPreferences(
+                playerName = "Ana",
+                avatarId = "cat",
+                soundVolume = 0.4f,
+                lastActiveRoomCode = "ABCDE"
+            )
+        )
+        repo.resetAnonymousSessionResult = AnonymousSessionResetStatus.DELETED
+
+        val vm = createViewModel(savedState)
+        val effects = collectEffects(vm)
+        runCurrent()
+        effects.clear()
+
+        vm.resetAnonymousSessionAndLocalData()
+        runCurrent()
+
+        assertEquals(1, repo.resetAnonymousSessionCalls)
+        assertEquals(1, prefs.clearAllCalls)
+        assertEquals(1, catalog.resetSessionCalls)
+        assertEquals(UserPreferences(), prefs.current)
+        assertNull(vm.uiState.value.activeRoomCode)
+        assertNull(vm.uiState.value.pendingReconnectRoomCode)
+        assertNull(vm.uiState.value.myUid)
+        assertFalse(vm.uiState.value.isLoading)
+        assertNull(savedState.get<String>(GameViewModel.KEY_DRAFT_QUESTION))
+        assertTrue(
+            effects.any {
+                it is DelataUiEffect.ShowToast && it.message == "Sesión anónima eliminada y datos locales borrados."
+            }
+        )
+        assertFalse(effects.contains(DelataUiEffect.NavigateHome))
+    }
+
+    @Test
+    fun resetAnonymousSessionAndLocalData_whenInActiveRoom_leavesRoomBeforeDeletingSessionAndNavigatesHome() = runVmTest {
+        val savedState = SavedStateHandle()
+        val vm = createViewModel(savedState)
+        val effects = collectEffects(vm)
+        runCurrent()
+
+        vm.createRoom("Ana", "fox")
+        runCurrent()
+        repo.emitRoom(
+            RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "ABCDE", hostUid = "u1", status = "OPEN"),
+                players = basePlayers(),
+                gameState = GameState(phase = GamePhase.LOBBY, version = 1L, coordinatorUid = "u1")
+            )
+        )
+        runCurrent()
+        effects.clear()
+        repo.callLog.clear()
+        repo.resetAnonymousSessionResult = AnonymousSessionResetStatus.DELETED
+
+        vm.resetAnonymousSessionAndLocalData()
+        runCurrent()
+
+        assertEquals(listOf("leaveRoom", "resetAnonymousSession"), repo.callLog)
+        assertEquals(1, repo.leaveRoomCalls)
+        assertEquals(1, repo.resetAnonymousSessionCalls)
+        assertEquals(1, prefs.clearAllCalls)
+        assertNull(vm.uiState.value.activeRoomCode)
+        assertNull(savedState.get<String>(GameViewModel.KEY_ACTIVE_ROOM_CODE))
+        assertNull(prefs.current.lastActiveRoomCode)
+        assertTrue(effects.contains(DelataUiEffect.NavigateHome))
+        assertTrue(effects.any { it is DelataUiEffect.ShowToast })
+    }
+
+    @Test
+    fun resetAnonymousSessionAndLocalData_whenDeleteFailsOffline_fallsBackCleanlyAndClearsLocalData() = runVmTest {
+        prefs.seed(UserPreferences(playerName = "Ana", lastActiveRoomCode = "ZXCVB"))
+        repo.resetAnonymousSessionResult = AnonymousSessionResetStatus.SIGNED_OUT_FALLBACK
+
+        val vm = createViewModel()
+        val effects = collectEffects(vm)
+        runCurrent()
+        effects.clear()
+
+        vm.resetAnonymousSessionAndLocalData()
+        runCurrent()
+
+        assertEquals(1, repo.resetAnonymousSessionCalls)
+        assertEquals(1, prefs.clearAllCalls)
+        assertEquals(UserPreferences(), prefs.current)
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(
+            effects.any {
+                it is DelataUiEffect.ShowToast &&
+                    it.message == "Sesión cerrada y datos locales borrados (sin conexión para eliminar en servidor)."
+            }
+        )
+    }
 }
 
 private class FakeDelataRoomRepository : DelataRoomRepository {
@@ -547,7 +648,9 @@ private class FakeDelataRoomRepository : DelataRoomRepository {
     var isReconnectableResult: Boolean = false
     var reconnectResult: RepoResult<String> = RepoResult.Ok("ABCDE")
     var roundChoicesResult: PlayerRoundChoices = PlayerRoundChoices()
+    var resetAnonymousSessionResult: AnonymousSessionResetStatus = AnonymousSessionResetStatus.DELETED
 
+    val callLog = mutableListOf<String>()
     val reconnectCalls = mutableListOf<String>()
     val fetchRoundChoicesCalls = mutableListOf<Pair<String, String>>()
     val transitionedPhases = mutableListOf<GamePhase>()
@@ -555,6 +658,7 @@ private class FakeDelataRoomRepository : DelataRoomRepository {
     var leaveRoomCalls: Int = 0
     var finishRoomCalls: Int = 0
     var claimHostCalls: Int = 0
+    var resetAnonymousSessionCalls: Int = 0
 
     private val roomFlow = MutableSharedFlow<RoomSnapshot>(replay = 1, extraBufferCapacity = 16)
 
@@ -620,11 +724,24 @@ private class FakeDelataRoomRepository : DelataRoomRepository {
     }
 
     override suspend fun leaveRoom(code: String, snapshot: RoomSnapshot) {
+        callLog.add("leaveRoom")
         leaveRoomCalls++
     }
 
     override suspend fun finishAndCloseRoom(code: String) {
         finishRoomCalls++
+    }
+
+    override suspend fun resetAnonymousSession(
+        useLocalEmulator: Boolean,
+        emulatorHost: String
+    ): AnonymousSessionResetStatus {
+        callLog.add("resetAnonymousSession")
+        resetAnonymousSessionCalls++
+        if (resetAnonymousSessionResult != AnonymousSessionResetStatus.NO_ACTIVE_SESSION) {
+            uid = null
+        }
+        return resetAnonymousSessionResult
     }
 
     override suspend fun submitQuestion(
@@ -677,6 +794,7 @@ private class FakePreferencesStore : PreferencesStore {
     private val state = MutableStateFlow(UserPreferences())
     override val preferences: Flow<UserPreferences> = state
     val current: UserPreferences get() = state.value
+    var clearAllCalls: Int = 0
 
     fun seed(value: UserPreferences) {
         state.value = value
@@ -725,11 +843,19 @@ private class FakePreferencesStore : PreferencesStore {
     override suspend fun setLastActiveRoomCode(code: String?) {
         state.update { it.copy(lastActiveRoomCode = code) }
     }
+
+    override suspend fun clearAll() {
+        clearAllCalls++
+        state.value = UserPreferences()
+    }
 }
 
 private class FakeQuestionCatalog : QuestionCatalogSource {
+    var resetSessionCalls: Int = 0
     override fun nextSuggestion(category: QuestionCategory?, maxIntensity: IntensityLevel): LocalQuestion? = null
-    override fun resetSession() {}
+    override fun resetSession() {
+        resetSessionCalls++
+    }
 }
 
 private class FakeFeedbackController : FeedbackController {

@@ -7,6 +7,7 @@ import com.delata.domain.game.RawSubmission
 import com.delata.domain.game.ResultCalculator
 import com.delata.domain.game.RoomCodeGenerator
 import com.delata.domain.model.AwardType
+import com.delata.domain.model.GameMode
 import com.delata.domain.model.GamePhase
 import com.delata.domain.model.GameSettings
 import com.delata.domain.model.GameState
@@ -276,5 +277,288 @@ class GameEngineUnitTest {
 
         val gs = AwardCalculator.computeGroupStats(players, listOf(r1))
         assertEquals("¿Quién arma el drama?", gs.mostReactedQuestion)
+    }
+
+    @Test
+    fun stateMachine_validatesComplete12x12TransitionMatrix() {
+        val settings = GameSettings()
+        val expected: Map<GamePhase, Set<GamePhase>> = mapOf(
+            GamePhase.LOBBY to setOf(GamePhase.CONFIGURING, GamePhase.STARTING, GamePhase.FINISHED),
+            GamePhase.CONFIGURING to setOf(GamePhase.LOBBY, GamePhase.STARTING, GamePhase.FINISHED),
+            GamePhase.STARTING to setOf(GamePhase.WRITING, GamePhase.SELECTING, GamePhase.LOBBY),
+            GamePhase.WRITING to setOf(GamePhase.SELECTING, GamePhase.PRESENTING, GamePhase.LOBBY),
+            GamePhase.SELECTING to setOf(GamePhase.PRESENTING, GamePhase.WRITING, GamePhase.CYCLE_RESULTS, GamePhase.LOBBY),
+            GamePhase.PRESENTING to setOf(GamePhase.VOTING, GamePhase.LOBBY),
+            GamePhase.VOTING to setOf(GamePhase.SUSPENSE, GamePhase.REVEALING, GamePhase.LOBBY),
+            GamePhase.SUSPENSE to setOf(GamePhase.REVEALING, GamePhase.LOBBY),
+            GamePhase.REVEALING to setOf(GamePhase.REACTIONS, GamePhase.PRESENTING, GamePhase.CYCLE_RESULTS, GamePhase.LOBBY),
+            GamePhase.REACTIONS to setOf(GamePhase.PRESENTING, GamePhase.WRITING, GamePhase.CYCLE_RESULTS, GamePhase.FINISHED, GamePhase.LOBBY),
+            GamePhase.CYCLE_RESULTS to setOf(GamePhase.WRITING, GamePhase.SELECTING, GamePhase.LOBBY, GamePhase.FINISHED),
+            GamePhase.FINISHED to setOf(GamePhase.LOBBY)
+        )
+        assertEquals(GamePhase.entries.toSet(), expected.keys)
+
+        var validCount = 0
+        var invalidCount = 0
+        val nowMs = 20_000L
+        for (from in GamePhase.entries) {
+            val allowedTargets = expected.getValue(from)
+            val current = GameState(
+                phase = from,
+                version = 3L,
+                cycle = 2,
+                roundIndex = 1,
+                activeRoundKey = "c2_r1"
+            )
+            for (to in GamePhase.entries) {
+                val shouldAllow = to in allowedTargets
+                assertEquals(
+                    "canTransition($from -> $to)",
+                    shouldAllow,
+                    GameStateMachine.canTransition(from, to)
+                )
+                val built = GameStateMachine.buildTransition(
+                    current = current,
+                    expectedVersion = 3L,
+                    target = to,
+                    settings = settings,
+                    nowMs = nowMs
+                )
+                if (shouldAllow) {
+                    validCount++
+                    assertNotNull("buildTransition($from -> $to) should succeed", built)
+                    assertEquals(to, built!!.phase)
+                    assertEquals(4L, built.version)
+                    assertEquals("c2_r1", built.activeRoundKey)
+                    val dur = GameStateMachine.durationSecondsFor(to, settings)
+                    val expectedEnd = if (dur > 0) nowMs + dur * 1000L else 0L
+                    assertEquals(expectedEnd, built.phaseEndsAt)
+                } else {
+                    invalidCount++
+                    assertNull("buildTransition($from -> $to) should return null", built)
+                }
+            }
+        }
+        assertEquals(144, validCount + invalidCount)
+        assertEquals(expected.values.sumOf { it.size }, validCount)
+    }
+
+    @Test
+    fun stateMachine_helpersCoverDurationsModesNextPhasesAndExpiration() {
+        val settings = GameSettings(
+            writingSec = 40,
+            readingSec = 6,
+            votingSec = 20,
+            suspenseSec = 4,
+            resultsSec = 12,
+            maxCycles = 3
+        )
+        assertEquals(0, GameStateMachine.durationSecondsFor(GamePhase.LOBBY, settings))
+        assertEquals(0, GameStateMachine.durationSecondsFor(GamePhase.CONFIGURING, settings))
+        assertEquals(3, GameStateMachine.durationSecondsFor(GamePhase.STARTING, settings))
+        assertEquals(40, GameStateMachine.durationSecondsFor(GamePhase.WRITING, settings))
+        assertEquals(2, GameStateMachine.durationSecondsFor(GamePhase.SELECTING, settings))
+        assertEquals(6, GameStateMachine.durationSecondsFor(GamePhase.PRESENTING, settings))
+        assertEquals(20, GameStateMachine.durationSecondsFor(GamePhase.VOTING, settings))
+        assertEquals(4, GameStateMachine.durationSecondsFor(GamePhase.SUSPENSE, settings))
+        assertEquals(12, GameStateMachine.durationSecondsFor(GamePhase.REVEALING, settings))
+        assertEquals(8, GameStateMachine.durationSecondsFor(GamePhase.REACTIONS, settings)) // coerced to <= 8
+        assertEquals(0, GameStateMachine.durationSecondsFor(GamePhase.CYCLE_RESULTS, settings))
+        assertEquals(0, GameStateMachine.durationSecondsFor(GamePhase.FINISHED, settings))
+
+        assertEquals(GamePhase.WRITING, GameStateMachine.nextPhaseAfterStart(settings.copy(gameMode = GameMode.CLASSIC)))
+        assertEquals(GamePhase.SELECTING, GameStateMachine.nextPhaseAfterStart(settings.copy(gameMode = GameMode.AUTOMATIC)))
+
+        assertEquals(
+            GamePhase.PRESENTING,
+            GameStateMachine.nextPhaseAfterReveal(GameState(roundIndex = 0, totalQuestionsInCycle = 2), settings)
+        )
+        assertEquals(
+            GamePhase.CYCLE_RESULTS,
+            GameStateMachine.nextPhaseAfterReveal(GameState(roundIndex = 1, totalQuestionsInCycle = 2), settings)
+        )
+
+        assertEquals(
+            GamePhase.WRITING,
+            GameStateMachine.nextPhaseAfterCycleResults(GameState(cycle = 2), settings)
+        )
+        assertEquals(
+            GamePhase.FINISHED,
+            GameStateMachine.nextPhaseAfterCycleResults(GameState(cycle = 3), settings)
+        )
+        assertEquals(
+            GamePhase.SELECTING,
+            GameStateMachine.nextPhaseAfterCycleResults(
+                GameState(cycle = 99),
+                settings.copy(maxCycles = 0, gameMode = GameMode.AUTOMATIC)
+            )
+        )
+
+        assertFalse(GameStateMachine.shouldAdvanceEarlyWriting(1, 0))
+        assertFalse(GameStateMachine.shouldAdvanceEarlyWriting(2, 3))
+        assertTrue(GameStateMachine.shouldAdvanceEarlyWriting(3, 3))
+        assertFalse(GameStateMachine.shouldAdvanceEarlyVoting(0, 0))
+        assertFalse(GameStateMachine.shouldAdvanceEarlyVoting(1, 2))
+        assertTrue(GameStateMachine.shouldAdvanceEarlyVoting(2, 2))
+
+        assertFalse(GameStateMachine.isPhaseExpired(GameState(phaseEndsAt = 0L), estimatedServerNow = 999_999L))
+        assertFalse(GameStateMachine.isPhaseExpired(GameState(phaseEndsAt = 10_000L), estimatedServerNow = 9_999L))
+        assertTrue(GameStateMachine.isPhaseExpired(GameState(phaseEndsAt = 10_000L), estimatedServerNow = 10_000L))
+        assertFalse(GameStateMachine.isPhaseExpired(GameState(phaseEndsAt = 10_000L), estimatedServerNow = 14_499L, graceMs = 4_500L))
+        assertTrue(GameStateMachine.isPhaseExpired(GameState(phaseEndsAt = 10_000L), estimatedServerNow = 14_500L, graceMs = 4_500L))
+    }
+
+    @Test
+    fun resultCalculator_coversAllSpecialEventsAndVoteVisibilities() {
+        val fivePlayers = players + Player(uid = "p5", name = "Lucas", joinedAt = 5)
+        val fiveUids = fivePlayers.map { it.uid }.toSet()
+
+        val noVotes = ResultCalculator.calculate(
+            "c1_r0", 1, 0, "q0", "Q0", "p1",
+            mapOf("p1" to ResultCalculator.PASS_VOTE), emptyMap(), uids,
+            null, emptyMap(), VoteVisibility.SECRET, 5_000L
+        )
+        val unanimity = ResultCalculator.calculate(
+            "c1_r1", 1, 1, "q1", "Q1", "p1",
+            mapOf("p1" to "p2", "p3" to "p2", "p4" to "p2"), emptyMap(), uids,
+            null, emptyMap(), VoteVisibility.ALWAYS_ANONYMOUS, 6_000L
+        )
+        assertTrue(unanimity.revealedVotes.isEmpty())
+
+        val splitGroup = ResultCalculator.calculate(
+            "c1_r2", 1, 2, "q2", "Q2", "p1",
+            mapOf("p1" to "p2", "p2" to "p3", "p3" to "p2", "p4" to "p3"), emptyMap(), uids,
+            null, emptyMap(), VoteVisibility.VISIBLE_AT_END, 7_000L
+        )
+        assertEquals(4, splitGroup.revealedVotes.size)
+
+        val doubleDelation = ResultCalculator.calculate(
+            "c1_r3", 1, 3, "q3", "Q3", "p1",
+            mapOf("p1" to "p2", "p3" to "p2", "p4" to "p1"), emptyMap(), uids,
+            unanimity, mapOf("p2" to 1), VoteVisibility.SECRET, 8_000L
+        )
+        val almostUnanimous = ResultCalculator.calculate(
+            "c1_r4", 1, 4, "q4", "Q4", "p1",
+            mapOf("p1" to "p2", "p2" to "p3", "p3" to "p2", "p4" to "p2"), emptyMap(), uids,
+            null, emptyMap(), VoteVisibility.SECRET, 8_000L
+        )
+        val nobodySawComing = ResultCalculator.calculate(
+            "c1_r5", 1, 5, "q5", "Q5", "p1",
+            mapOf("p1" to "p2", "p2" to "p3", "p3" to "p2", "p4" to "p2", "p5" to "p4"),
+            mapOf("p1" to "p1", "p2" to "p3", "p3" to "p4"),
+            fiveUids, null, emptyMap(), VoteVisibility.SECRET, 8_000L
+        )
+        val chaoticRound = ResultCalculator.calculate(
+            "c1_r6", 1, 6, "q6", "Q6", "p1",
+            mapOf("p1" to "p2", "p2" to "p3", "p3" to "p4", "p4" to "p5", "p5" to "p2"),
+            emptyMap(), fiveUids, null, emptyMap(), VoteVisibility.SECRET, 8_000L
+        )
+        assertTrue(chaoticRound.dispersionScore >= 0.88)
+
+        val unexpectedTwist = ResultCalculator.calculate(
+            "c1_r7", 1, 7, "q7", "Q7", "p1",
+            mapOf("p1" to "p4", "p2" to "p4", "p3" to "p4", "p4" to "p1", "p5" to "p1"),
+            emptyMap(), fiveUids, null, mapOf("p1" to 2, "p2" to 1), VoteVisibility.SECRET, 8_000L
+        )
+        val noneEvent = ResultCalculator.calculate(
+            "c1_r8", 1, 8, "q8", "Q8", "p1",
+            mapOf("p1" to "p2", "p2" to "p3", "p3" to "p2", "p4" to "p2", "p5" to "p3"),
+            emptyMap(), fiveUids, null, emptyMap(), VoteVisibility.SECRET, 8_000L
+        )
+
+        assertEquals(SpecialEvent.NO_VOTES, noVotes.specialEvent)
+        assertEquals(SpecialEvent.UNANIMITY, unanimity.specialEvent)
+        assertEquals(SpecialEvent.SPLIT_GROUP, splitGroup.specialEvent)
+        assertEquals(SpecialEvent.DOUBLE_DELATION, doubleDelation.specialEvent)
+        assertEquals(SpecialEvent.ALMOST_UNANIMOUS, almostUnanimous.specialEvent)
+        assertEquals(SpecialEvent.NOBODY_SAW_COMING, nobodySawComing.specialEvent)
+        assertEquals(SpecialEvent.CHAOTIC_ROUND, chaoticRound.specialEvent)
+        assertEquals(SpecialEvent.UNEXPECTED_TWIST, unexpectedTwist.specialEvent)
+        assertEquals(SpecialEvent.NONE, noneEvent.specialEvent)
+
+        val coveredEvents = setOf(
+            noVotes, unanimity, splitGroup, doubleDelation,
+            almostUnanimous, nobodySawComing, chaoticRound, unexpectedTwist, noneEvent
+        ).map { it.specialEvent }.toSet()
+        assertEquals(SpecialEvent.entries.toSet(), coveredEvents)
+    }
+
+    @Test
+    fun awardCalculator_coversAllTwelveAwardTypes() {
+        // Scenario 1: rich 3-round history triggering 11 awards (all except WILDCARD)
+        val r1 = ResultCalculator.calculate(
+            "c1_r0", 1, 0, "q1", "Pregunta 1", "p1",
+            rawVotes = mapOf("p1" to "p2", "p2" to "p3", "p3" to "p2", "p4" to "p2"),
+            rawPredictions = mapOf("p1" to "p2", "p3" to "p2"),
+            eligibleUids = uids, previousResult = null, priorWinnerAppearances = emptyMap(),
+            voteVisibility = VoteVisibility.VISIBLE_AT_END, durationMs = 10_000L, reactionCount = 1
+        )
+        val r2 = ResultCalculator.calculate(
+            "c1_r1", 1, 1, "q2", "Pregunta 2", "p2",
+            rawVotes = mapOf("p1" to "p2", "p2" to "p3", "p3" to "p2", "p4" to "p2"),
+            rawPredictions = mapOf("p1" to "p2", "p3" to "p1"),
+            eligibleUids = uids, previousResult = r1, priorWinnerAppearances = mapOf("p2" to 1),
+            voteVisibility = VoteVisibility.VISIBLE_AT_END, durationMs = 12_000L, reactionCount = 4
+        )
+        // Chaotic round authored by p3 with 3 votes on p4 -> p4 gets spike for UNPREDICTABLE (0, 0, 3)
+        val r3 = ResultCalculator.calculate(
+            "c1_r2", 1, 2, "q3", "Pregunta caótica", "p3",
+            rawVotes = mapOf("p1" to "p4", "p2" to "p4", "p3" to "p4", "p4" to "p1"),
+            rawPredictions = emptyMap(),
+            eligibleUids = uids, previousResult = r2, priorWinnerAppearances = mapOf("p2" to 2),
+            voteVisibility = VoteVisibility.VISIBLE_AT_END, durationMs = 9_000L, reactionCount = 0
+        )
+
+        val mainAwards = AwardCalculator.computeAwards(players, listOf(r1, r2, r3)).associateBy { it.type }
+
+        assertEquals("p2", mainAwards.getValue(AwardType.USUAL_SUSPECT).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.USUAL_SUSPECT).statHeadline.contains("2 rondas"))
+
+        assertEquals("p1", mainAwards.getValue(AwardType.INNOCENT).playerUid)
+        assertEquals("p1", mainAwards.getValue(AwardType.DETECTIVE).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.DETECTIVE).statHeadline.contains("2 de 2"))
+
+        assertEquals("p2", mainAwards.getValue(AwardType.CONTRARIAN).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.CONTRARIAN).statHeadline.contains("Contra la mayoría"))
+
+        // p1 and p3 both matched the majority 3/3 times; p3 wins the tie-break (2 votes received vs 1)
+        assertEquals("p3", mainAwards.getValue(AwardType.HIVE_MIND).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.HIVE_MIND).statHeadline.contains("Coincidiste en 3 de 3"))
+
+        assertEquals("p1", mainAwards.getValue(AwardType.GHOST).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.GHOST).statHeadline.contains("2 rondas sin recibir"))
+
+        // p1, p2 and p3 all authored 3-1 rounds (~81% dispersion); p1 wins insertion-order tie-break
+        assertEquals("p1", mainAwards.getValue(AwardType.CHAOS_CREATOR).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.CHAOS_CREATOR).statHeadline.contains("división"))
+
+        assertEquals("p2", mainAwards.getValue(AwardType.DRAMA_KING).playerUid)
+        assertEquals("4 reacciones provocadas", mainAwards.getValue(AwardType.DRAMA_KING).statHeadline)
+
+        assertEquals("p2", mainAwards.getValue(AwardType.ALMOST_UNANIMOUS_AWARD).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.ALMOST_UNANIMOUS_AWARD).statHeadline.contains("aplastante"))
+
+        // p2 ([3,3,0]) and p4 ([0,0,3]) tie at std ~1.41; p2 appears first in players
+        assertEquals("p2", mainAwards.getValue(AwardType.UNPREDICTABLE).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.UNPREDICTABLE).statHeadline.contains("Variación"))
+
+        assertEquals("p2", mainAwards.getValue(AwardType.FAVORITE_TARGET).playerUid)
+        assertTrue(mainAwards.getValue(AwardType.FAVORITE_TARGET).statHeadline.contains("6 votos"))
+
+        // Scenario 2: minimal 1-round history with < 3 awards triggers WILDCARD fallback
+        val shortRound = ResultCalculator.calculate(
+            "c1_r0", 1, 0, "q1", "Pregunta única", "p1",
+            rawVotes = mapOf("p1" to "p2", "p3" to "p2"),
+            rawPredictions = emptyMap(),
+            eligibleUids = uids, previousResult = null, priorWinnerAppearances = emptyMap(),
+            voteVisibility = VoteVisibility.SECRET, durationMs = 7_000L
+        )
+        val shortAwards = AwardCalculator.computeAwards(players, listOf(shortRound)).associateBy { it.type }
+        assertTrue(AwardType.WILDCARD in shortAwards)
+        assertEquals("p1", shortAwards.getValue(AwardType.WILDCARD).playerUid)
+        assertEquals("1 preguntas creadas", shortAwards.getValue(AwardType.WILDCARD).statHeadline)
+
+        val coveredAwards = mainAwards.keys + shortAwards.keys
+        assertEquals(AwardType.entries.toSet(), coveredAwards)
     }
 }

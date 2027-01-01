@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import com.delata.ui.components.DelataBackButton
 import com.delata.ui.components.DelataButton
 import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
+import com.delata.ui.components.DelataDialog
 import com.delata.ui.theme.DelataColors
 import com.delata.ui.theme.DelataSpacing
 import com.delata.ui.theme.DelataTheme
@@ -57,8 +59,12 @@ fun SettingsScreen(
     onEmulatorHostChange: (String) -> Unit,
     onTestFeedback: () -> Unit,
     onBack: () -> Unit,
-    onTapFeedback: () -> Unit
+    onTapFeedback: () -> Unit,
+    isResettingSession: Boolean = false,
+    onResetAnonymousSession: () -> Unit = {}
 ) {
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -144,6 +150,19 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelataColors.InkMuted
             )
+            Spacer(Modifier.height(12.dp))
+            DelataButton(
+                text = if (isResettingSession) "RESTABLECIENDO..." else "Restablecer sesión anónima y borrar datos locales",
+                onClick = { showResetConfirmDialog = true },
+                style = DelataButtonStyle.PRIMARY,
+                enabled = !isResettingSession,
+                height = 58.dp,
+                depth = 3.dp,
+                maxLines = 2,
+                contentDescription = "Restablecer sesión anónima y borrar datos locales",
+                onTapFeedback = onTapFeedback,
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(Modifier.height(10.dp))
             Text(
                 text = "Idioma: Español (preparado para expansión) • v${BuildConfig.VERSION_NAME}",
@@ -156,6 +175,21 @@ fun SettingsScreen(
                 color = DelataColors.InkMuted
             )
         }
+    }
+
+    if (showResetConfirmDialog) {
+        DelataDialog(
+            title = "¿BORRAR SESIÓN Y DATOS?",
+            message = "Se eliminará tu sesión anónima de Firebase y se borrarán tu nombre, avatar, ajustes y sala guardada en este dispositivo. Podrás seguir jugando con un nuevo ID anónimo.",
+            emoji = "🧹",
+            confirmText = "SÍ, BORRAR TODO",
+            dismissText = "CANCELAR",
+            onConfirm = {
+                showResetConfirmDialog = false
+                onResetAnonymousSession()
+            },
+            onDismiss = { showResetConfirmDialog = false }
+        )
     }
 }
 
@@ -188,7 +222,7 @@ private fun SettingToggleRow(
     }
 }
 
-@Preview(showBackground = true, showSystemUi = true)
+@Preview(showBackground = true, widthDp = 412, heightDp = 1120)
 @Composable
 private fun SettingsScreenPreview() {
     DelataTheme {

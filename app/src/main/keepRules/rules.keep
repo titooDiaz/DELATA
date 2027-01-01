@@ -1,12 +1,11 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
+# Project-specific R8 rules for DELATA.
+# AGP merges all keep rule files in src/main/keepRules when building release.
 #
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
-
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# R8 Full Mode runs across the entire app (including com.delata.** and
+# com.google.firebase.**) without packageScope exclusions:
+# - DelataRepository serializes/deserializes Firebase Realtime Database manually
+#   via toMap() and DataSnapshot.child(...).getValue(String/Long/Boolean/Double::class.java),
+#   so no broad -keep rules for Firebase POJO models are required.
+# - LocalQuestion (@Serializable) is preserved by kotlinx-serialization consumer keep rules.
+#
+# Keep this file minimal; add targeted rules only if a verified release issue requires one.

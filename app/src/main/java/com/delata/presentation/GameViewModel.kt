@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.delata.DelataApplication
 import com.delata.audio.DelataSound
 import com.delata.data.datasource.QuestionCatalogSource
+import com.delata.data.repository.AnonymousSessionResetStatus
 import com.delata.data.repository.DelataRoomRepository
 import com.delata.data.repository.PreferencesStore
 import com.delata.data.repository.RepoResult
@@ -882,7 +883,63 @@ class GameViewModel(
         }
     }
 
+    fun resetAnonymousSessionAndLocalData() {
+        if (_uiState.value.isLoading) return
+        val activeCode = _uiState.value.activeRoomCode
+        val activeSnap = _uiState.value.room
+        val currentPrefs = prefs.value
+        feedbackTap()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, activeError = null) }
+            try {
+                if (activeCode != null && activeSnap != null) {
+                    repo.leaveRoom(activeCode, activeSnap)
+                }
+                val status = repo.resetAnonymousSession(
+                    useLocalEmulator = currentPrefs.useLocalEmulator,
+                    emulatorHost = currentPrefs.emulatorHost
+                )
+                prefsStore.clearAll()
+                catalog.resetSession()
+                savedStateHandle.remove<String>(KEY_ENTRY_MODE)
+                resetLocalRoomState(
+                    error = null,
+                    clearLastActiveRoomInPrefs = false,
+                    emitNavigateHome = activeCode != null
+                )
+                feedbackConfirm()
+                val message = when (status) {
+                    AnonymousSessionResetStatus.DELETED ->
+                        "Sesión anónima eliminada y datos locales borrados."
+                    AnonymousSessionResetStatus.SIGNED_OUT_FALLBACK ->
+                        "Sesión cerrada y datos locales borrados (sin conexión para eliminar en servidor)."
+                    AnonymousSessionResetStatus.NO_ACTIVE_SESSION ->
+                        "Datos locales borrados y sesión restablecida."
+                }
+                _effects.trySend(DelataUiEffect.ShowToast(message))
+            } catch (_: Throwable) {
+                feedbackError()
+                _uiState.update { it.copy(isLoading = false) }
+                _effects.trySend(
+                    DelataUiEffect.ShowToast("No se pudo completar el restablecimiento. Intenta de nuevo.")
+                )
+            }
+        }
+    }
+
     private fun leaveLocally(error: DelataError?, emitNavigateHome: Boolean) {
+        resetLocalRoomState(
+            error = error,
+            clearLastActiveRoomInPrefs = true,
+            emitNavigateHome = emitNavigateHome
+        )
+    }
+
+    private fun resetLocalRoomState(
+        error: DelataError?,
+        clearLastActiveRoomInPrefs: Boolean,
+        emitNavigateHome: Boolean
+    ) {
         roomJob?.cancel()
         tickerJob?.cancel()
         roomJob = null
@@ -906,11 +963,13 @@ class GameViewModel(
         savedStateHandle.remove<String>(KEY_PREDICTED_ROUND_KEY)
         savedStateHandle.remove<String>(KEY_SELECTED_PREDICTION_UID)
         savedStateHandle.remove<String>(KEY_LAST_CONFETTI_ROUND)
-        viewModelScope.launch { prefsStore.setLastActiveRoomCode(null) }
+        if (clearLastActiveRoomInPrefs) {
+            viewModelScope.launch { prefsStore.setLastActiveRoomCode(null) }
+        }
         _timerState.value = PhaseTimerState.EMPTY
         _uiState.update {
             DelataUiState(
-                entryMode = it.entryMode,
+                entryMode = if (clearLastActiveRoomInPrefs) it.entryMode else EntryMode.CREATE,
                 activeError = error,
                 firebaseConfigured = it.firebaseConfigured,
                 isEmulatorActive = it.isEmulatorActive

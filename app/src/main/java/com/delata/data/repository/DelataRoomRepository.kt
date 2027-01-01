@@ -11,6 +11,12 @@ data class PlayerRoundChoices(
     val predictionTargetUid: String? = null
 )
 
+enum class AnonymousSessionResetStatus {
+    DELETED,
+    SIGNED_OUT_FALLBACK,
+    NO_ACTIVE_SESSION
+}
+
 interface DelataRoomRepository {
     val isEmulatorActive: Boolean
 
@@ -57,6 +63,10 @@ interface DelataRoomRepository {
     suspend fun tryClaimHostIfOffline(code: String, offlineHostUid: String, snapshot: RoomSnapshot): Boolean
     suspend fun leaveRoom(code: String, snapshot: RoomSnapshot)
     suspend fun finishAndCloseRoom(code: String)
+    suspend fun resetAnonymousSession(
+        useLocalEmulator: Boolean,
+        emulatorHost: String
+    ): AnonymousSessionResetStatus
 
     suspend fun submitQuestion(
         code: String,

@@ -35,3 +35,25 @@ Salida: `app/build/outputs/apk/debug/app-debug.apk`.
 3. Comparte el APK directamente para pruebas.
 
 > **Nota sobre Google Play:** Distribuir por APK manual es **$0**. Publicar en Google Play requiere una cuota única externa de registro de desarrollador ajena a Firebase Spark.
+
+## 5. Google Play Console — Declaración de Data Safety y Privacidad
+
+Usa estos valores exactos al completar el formulario **Data Safety** en Google Play Console:
+
+### Respuestas generales
+- **¿La app recopila o comparte alguno de los tipos de datos requeridos?** **Sí** (recopilación mínima para el multijugador en Firebase Spark).
+- **¿Se comparten datos con terceros?** **No**.
+- **¿Todos los datos recopilados se cifran en tránsito?** **Sí** (HTTPS/TLS hacia Firebase Auth y Realtime Database).
+- **¿Ofrece un mecanismo para solicitar el borrado de datos / cuenta?** **Sí** — dentro de la propia app en **Ajustes → Privacidad y convivencia → «Restablecer sesión anónima y borrar datos locales»** (ejecuta `FirebaseAuth.currentUser?.delete()` con fallback a `signOut()` si no hay conexión, cancela `onDisconnect()` y sale limpiamente si hay sala activa, y ejecuta `DataStore.clear()`). Además, al cerrar una sala (`finishAndCloseRoom`), el anfitrión purga explícitamente `private/` y `reactions/` en RTDB.
+
+### Tipos de datos declarados
+
+| Categoría Play Console | Tipo de dato | Recopilado | Compartido | Obligatorio | Vinculado al usuario | Finalidad |
+|---|---|---|---|---|---|---|
+| **Personal info** | **User IDs** (`UID` anónimo de Firebase Auth) | Sí | No | Sí (para modo online) | `linked_to_user: true` | `App functionality` (identidad temporal en salas, roles de anfitrión, permisos RTDB) |
+| **Personal info** | **Name** (apodo libre elegido para la sala) | Sí | No | Sí (para modo online) | `linked_to_user: true` | `App functionality` (mostrar nombre del jugador en la sala) |
+| **App activity** | **Other user-generated content** (preguntas, votos, predicciones y reacciones temporales de sala) | Sí | No | Sí (durante la partida) | `linked_to_user: true` | `App functionality` (dinámica de juego; `private/` y `reactions/` se purgan al cerrar la sala) |
+
+### Permisos y copia de seguridad
+- **Permisos en `AndroidManifest.xml`:** únicamente `INTERNET`, `ACCESS_NETWORK_STATE` y `VIBRATE`. No hay permisos restringidos, SDKs de anuncios/analítica ni login tradicional (no se requieren credenciales demo para revisión).
+- **Backup / extracción de datos:** `app/src/main/res/xml/backup_rules.xml` y `app/src/main/res/xml/data_extraction_rules.xml` excluyen explícitamente todos los dominios (`root`, `file`, `database`, `sharedpref`, `external`) en cloud backup y `device-transfer`, evitando copiar tokens de Firebase Anonymous Auth o `delata_prefs.preferences_pb` (incluido `last_active_room_code`) entre dispositivos.

@@ -89,6 +89,7 @@ fun DelataButton(
     height: Dp = 56.dp,
     depth: Dp = 5.dp,
     shape: Shape = DelataShapes.Medium,
+    maxLines: Int = 1,
     onTapFeedback: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -167,7 +168,8 @@ fun DelataButton(
                         text = text,
                         style = MaterialTheme.typography.labelLarge,
                         color = textColor,
-                        maxLines = 1,
+                        maxLines = maxLines,
+                        textAlign = TextAlign.Center,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

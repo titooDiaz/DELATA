@@ -748,6 +748,21 @@ class DelataRepository(
         }
     }
 
+    override suspend fun resetAnonymousSession(
+        useLocalEmulator: Boolean,
+        emulatorHost: String
+    ): AnonymousSessionResetStatus {
+        val resolvedAuth = auth ?: requireReady(useLocalEmulator, emulatorHost)?.first
+        val user = resolvedAuth?.currentUser ?: return AnonymousSessionResetStatus.NO_ACTIVE_SESSION
+        return try {
+            user.delete().await()
+            AnonymousSessionResetStatus.DELETED
+        } catch (_: Throwable) {
+            runCatching { resolvedAuth.signOut() }
+            AnonymousSessionResetStatus.SIGNED_OUT_FALLBACK
+        }
+    }
+
     override suspend fun submitQuestion(
         code: String,
         cycle: Int,

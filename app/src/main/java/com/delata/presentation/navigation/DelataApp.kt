@@ -226,7 +226,9 @@ fun DelataApp(viewModel: GameViewModel) {
                         onEmulatorHostChange = viewModel::setEmulatorHost,
                         onTestFeedback = viewModel::testSoundAndHaptic,
                         onBack = { navController.popBackStack() },
-                        onTapFeedback = viewModel::feedbackTap
+                        onTapFeedback = viewModel::feedbackTap,
+                        isResettingSession = state.isLoading,
+                        onResetAnonymousSession = viewModel::resetAnonymousSessionAndLocalData
                     )
                 }
 

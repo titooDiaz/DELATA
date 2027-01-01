@@ -43,6 +43,7 @@ interface PreferencesStore {
     suspend fun setEmulatorHost(host: String)
     suspend fun markHowToSeen()
     suspend fun setLastActiveRoomCode(code: String?)
+    suspend fun clearAll()
 }
 
 class UserPreferencesRepository(private val context: Context) : PreferencesStore {
@@ -132,5 +133,9 @@ class UserPreferencesRepository(private val context: Context) : PreferencesStore
                 it[Keys.LAST_ACTIVE_ROOM_CODE] = code.trim().uppercase()
             }
         }
+    }
+
+    override suspend fun clearAll() {
+        context.delataDataStore.edit { it.clear() }
     }
 }
