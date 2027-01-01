@@ -229,6 +229,11 @@ fun DelataApp(viewModel: GameViewModel) {
                                     navController.popBackStack(Routes.HOME, inclusive = false)
                                 }
                             },
+                            onLeaveRoom = {
+                                viewModel.leaveRoom {
+                                    navController.popBackStack(Routes.HOME, inclusive = false)
+                                }
+                            },
                             onTapFeedback = viewModel::feedbackTap
                         )
                     }

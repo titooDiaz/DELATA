@@ -6,6 +6,8 @@ import com.delata.domain.model.GameSettings
 import com.delata.domain.model.GameState
 
 object GameStateMachine {
+    const val HOST_OFFLINE_GRACE_MS = 4500L
+
     private val allowedTransitions: Map<GamePhase, Set<GamePhase>> = mapOf(
         GamePhase.LOBBY to setOf(GamePhase.CONFIGURING, GamePhase.STARTING, GamePhase.FINISHED),
         GamePhase.CONFIGURING to setOf(GamePhase.LOBBY, GamePhase.STARTING, GamePhase.FINISHED),
@@ -107,7 +109,8 @@ object GameStateMachine {
             activeQuestionCategory = questionCategory,
             coordinatorUid = coordinatorUid,
             lastEventType = lastEventType,
-            suspenseMessageIndex = 0
+            suspenseMessageIndex = 0,
+            activeRoundKey = "c${cycle}_r${roundIndex}"
         )
     }
 }

@@ -47,6 +47,7 @@ fun StatisticsScreen(
     onNextCycle: () -> Unit,
     onBackToLobby: () -> Unit,
     onFinishRoom: () -> Unit,
+    onLeaveRoom: () -> Unit,
     onTapFeedback: () -> Unit
 ) {
     val isHost = myUid != null && snapshot.metadata.hostUid == myUid
@@ -220,7 +221,7 @@ fun StatisticsScreen(
             DelataButton(
                 text = "SALIR DE LA SALA",
                 style = DelataButtonStyle.SECONDARY,
-                onClick = onFinishRoom,
+                onClick = onLeaveRoom,
                 height = 48.dp,
                 depth = 3.dp,
                 modifier = Modifier.fillMaxWidth(),

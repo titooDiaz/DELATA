@@ -21,7 +21,8 @@ object ResultCalculator {
         previousResult: RoundResult?,
         priorWinnerAppearances: Map<String, Int>,
         voteVisibility: VoteVisibility,
-        durationMs: Long
+        durationMs: Long,
+        reactionCount: Int = 0
     ): RoundResult {
         val counts = mutableMapOf<String, Int>()
         var abstentions = 0
@@ -88,6 +89,7 @@ object ResultCalculator {
             specialEvent = specialEvent,
             revealedVotes = revealedVotes,
             predictionHits = predictionHits,
+            reactionCount = reactionCount.coerceAtLeast(0),
             dispersionScore = dispersion,
             durationMs = durationMs
         )

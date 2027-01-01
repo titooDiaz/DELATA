@@ -11,6 +11,7 @@ import com.delata.domain.model.GamePhase
 import com.delata.domain.model.GameSettings
 import com.delata.domain.model.GameState
 import com.delata.domain.model.Player
+import com.delata.domain.model.RoomSnapshot
 import com.delata.domain.model.SpecialEvent
 import com.delata.domain.model.VoteVisibility
 import org.junit.Assert.assertEquals
@@ -180,5 +181,100 @@ class GameEngineUnitTest {
         assertEquals("Vale", gs.mostVotedPlayerName)
         assertEquals(25L, gs.durationSeconds)
         assertEquals(10L, gs.fastestRoundSeconds)
+    }
+
+    @Test
+    fun stateMachine_chainedWritingSelectingPresentingUpdatesRoundKeyAndRejectsStaleVersion() {
+        val settings = GameSettings()
+        val writing = GameState(
+            phase = GamePhase.WRITING,
+            version = 4L,
+            cycle = 2,
+            roundIndex = 0,
+            activeRoundKey = "c2_r0"
+        )
+        val selecting = GameStateMachine.buildTransition(
+            current = writing,
+            expectedVersion = 4L,
+            target = GamePhase.SELECTING,
+            settings = settings,
+            nowMs = 10_000L
+        )
+        assertNotNull(selecting)
+        assertEquals(GamePhase.SELECTING, selecting!!.phase)
+        assertEquals(5L, selecting.version)
+        assertEquals("c2_r0", selecting.activeRoundKey)
+
+        // Using stale version 4 must fail
+        assertNull(
+            GameStateMachine.buildTransition(
+                current = selecting,
+                expectedVersion = 4L,
+                target = GamePhase.PRESENTING,
+                settings = settings,
+                nowMs = 10_200L
+            )
+        )
+
+        val presenting = GameStateMachine.buildTransition(
+            current = selecting,
+            expectedVersion = selecting.version,
+            target = GamePhase.PRESENTING,
+            settings = settings,
+            nowMs = 10_200L,
+            roundIndex = 1,
+            totalQuestionsInCycle = 3,
+            questionId = "q_1",
+            questionText = "¿Quién pierde el bus?"
+        )
+        assertNotNull(presenting)
+        assertEquals(GamePhase.PRESENTING, presenting!!.phase)
+        assertEquals(6L, presenting.version)
+        assertEquals("c2_r1", presenting.activeRoundKey)
+        assertEquals("c2_r1", presenting.roundKey)
+    }
+
+    @Test
+    fun roomSnapshot_excludesKickedAndHasLeftFromActiveAndConnectedPlayers() {
+        val snapshot = RoomSnapshot(
+            players = mapOf(
+                "host" to Player(uid = "host", name = "Host", isHost = true, isConnected = true, isKicked = false, hasLeft = false, joinedAt = 1L),
+                "ok" to Player(uid = "ok", name = "Ok", isConnected = true, isKicked = false, hasLeft = false, joinedAt = 2L),
+                "off" to Player(uid = "off", name = "Off", isConnected = false, isKicked = false, hasLeft = false, joinedAt = 3L),
+                "left" to Player(uid = "left", name = "Left", isConnected = false, isKicked = false, hasLeft = true, joinedAt = 4L),
+                "kicked" to Player(uid = "kicked", name = "Kicked", isConnected = false, isKicked = true, hasLeft = false, joinedAt = 5L)
+            )
+        )
+        assertEquals(listOf("host", "ok", "off"), snapshot.activePlayers.map { it.uid })
+        assertEquals(listOf("host", "ok"), snapshot.connectedPlayers.map { it.uid })
+    }
+
+    @Test
+    fun resultCalculator_reactionCountUnlocksDramaKingAndMostReactedQuestion() {
+        val r1 = ResultCalculator.calculate(
+            roundKey = "c1_r0",
+            cycle = 1,
+            roundIndex = 0,
+            questionId = "q1",
+            questionText = "¿Quién arma el drama?",
+            authorUid = "p2",
+            rawVotes = mapOf("p1" to "p3", "p2" to "p3", "p4" to "p1"),
+            rawPredictions = emptyMap(),
+            eligibleUids = uids,
+            previousResult = null,
+            priorWinnerAppearances = emptyMap(),
+            voteVisibility = VoteVisibility.SECRET,
+            durationMs = 9_000L,
+            reactionCount = 5
+        )
+        assertEquals(5, r1.reactionCount)
+
+        val awards = AwardCalculator.computeAwards(players, listOf(r1))
+        val dramaKing = awards.firstOrNull { it.type == AwardType.DRAMA_KING }
+        assertNotNull(dramaKing)
+        assertEquals("p2", dramaKing!!.playerUid)
+
+        val gs = AwardCalculator.computeGroupStats(players, listOf(r1))
+        assertEquals("¿Quién arma el drama?", gs.mostReactedQuestion)
     }
 }

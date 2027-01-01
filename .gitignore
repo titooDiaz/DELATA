@@ -45,3 +45,6 @@ signing.properties
 # Node / Firebase Emulator deps
 node_modules/
 firebase/node_modules/
+
+# Local agent skills & config
+.agents/

@@ -21,6 +21,7 @@ object FirebasePaths {
     fun privateRoot(code: String) = "${room(code)}/private"
     fun submissions(code: String, cycle: Int) = "${privateRoot(code)}/submissions/$cycle"
     fun playerSubmissions(code: String, cycle: Int, uid: String) = "${submissions(code, cycle)}/$uid"
+    fun playerSubmission(code: String, cycle: Int, uid: String, index: Int) = "${playerSubmissions(code, cycle, uid)}/$index"
     fun questionQueue(code: String, cycle: Int) = "${privateRoot(code)}/questionQueue/$cycle"
     fun votes(code: String, roundKey: String) = "${privateRoot(code)}/votes/$roundKey"
     fun playerVote(code: String, roundKey: String, uid: String) = "${votes(code, roundKey)}/$uid"

@@ -85,6 +85,10 @@ class GameViewModel(
     private var lastRoundKeyObserved: String? = null
     private var lastTickSoundSec: Int = -1
     private var coordinatorBusy: Boolean = false
+    private var offlineHostUidTracked: String? = null
+    private var offlineHostSinceMs: Long = 0L
+    private var submittedCycle: Int = -1
+    private var submittedCount: Int = 0
 
     init {
         viewModelScope.launch {
@@ -206,6 +210,10 @@ class GameViewModel(
         lastPhaseObserved = null
         lastPlayerCountObserved = 0
         lastRoundKeyObserved = null
+        offlineHostUidTracked = null
+        offlineHostSinceMs = 0L
+        submittedCycle = -1
+        submittedCount = 0
         catalog.resetSession()
 
         roomJob = viewModelScope.launch {
@@ -337,24 +345,26 @@ class GameViewModel(
             )
         }
 
-        // Trigger early advance if coordinator and all eligible players completed writing/voting
+        // Trigger early advance if coordinator and all connected eligible players completed writing/voting
         val isCoord = uid != null && (snapshot.gameState.coordinatorUid == uid || snapshot.metadata.hostUid == uid)
         if (isCoord && !coordinatorBusy) {
-            val eligible = snapshot.activePlayers.size.coerceAtLeast(1)
+            val connectedUids = snapshot.connectedPlayers.map { it.uid }.toSet()
+            val eligible = connectedUids.size.coerceAtLeast(1)
             when (phase) {
                 GamePhase.WRITING -> {
-                    if (GameStateMachine.shouldAdvanceEarlyWriting(snapshot.progress.submittedUids.size, eligible)) {
+                    val doneConnected = snapshot.progress.submittedUids.count { it in connectedUids }
+                    if (GameStateMachine.shouldAdvanceEarlyWriting(doneConnected, eligible)) {
                         runCoordinatorAction {
-                            val transitioned = repo.transitionPhase(code, snapshot, GamePhase.SELECTING, resetProgress = false)
-                            if (transitioned) {
-                                val nextSnap = _uiState.value.room ?: snapshot
-                                repo.buildQueueAndPresentFirst(code, nextSnap)
+                            val nextState = repo.transitionPhase(code, snapshot, GamePhase.SELECTING, resetProgress = false)
+                            if (nextState != null) {
+                                repo.buildQueueAndPresentFirst(code, snapshot.copy(gameState = nextState))
                             }
                         }
                     }
                 }
                 GamePhase.VOTING -> {
-                    if (GameStateMachine.shouldAdvanceEarlyVoting(snapshot.progress.votedUids.size, eligible)) {
+                    val votedConnected = snapshot.progress.votedUids.count { it in connectedUids }
+                    if (GameStateMachine.shouldAdvanceEarlyVoting(votedConnected, eligible)) {
                         runCoordinatorAction {
                             repo.transitionPhase(code, snapshot, GamePhase.SUSPENSE, resetProgress = false)
                         }
@@ -369,15 +379,39 @@ class GameViewModel(
         if (coordinatorBusy) return
         val uid = repo.currentUid() ?: return
         val phase = snapshot.gameState.phase
-        if (phase == GamePhase.LOBBY || phase == GamePhase.CONFIGURING || phase == GamePhase.CYCLE_RESULTS || phase == GamePhase.FINISHED) return
+        if (phase == GamePhase.FINISHED) return
 
-        val hostPlayer = snapshot.players[snapshot.metadata.hostUid]
-        if (hostPlayer != null && !hostPlayer.isConnected && snapshot.metadata.hostUid != uid) {
+        // Reconcile coordinatorUid if current host notices a mismatch.
+        if (snapshot.metadata.hostUid == uid && snapshot.gameState.coordinatorUid != uid) {
             runCoordinatorAction {
-                repo.tryClaimHostIfOffline(code, snapshot.metadata.hostUid, snapshot)
+                repo.reconcileCoordinatorIfHost(code, snapshot)
             }
             return
         }
+
+        // Offline host takeover is active in ALL non-terminal phases with a grace period.
+        val hostUid = snapshot.metadata.hostUid
+        val hostPlayer = snapshot.players[hostUid]
+        if (hostPlayer != null && !hostPlayer.isConnected && hostUid != uid) {
+            val nowMs = snapshot.estimatedServerNow
+            if (offlineHostUidTracked != hostUid) {
+                offlineHostUidTracked = hostUid
+                offlineHostSinceMs = nowMs
+                return
+            }
+            if (nowMs - offlineHostSinceMs >= GameStateMachine.HOST_OFFLINE_GRACE_MS) {
+                runCoordinatorAction {
+                    repo.tryClaimHostIfOffline(code, hostUid, snapshot)
+                }
+            }
+            return
+        } else if (offlineHostUidTracked != null) {
+            offlineHostUidTracked = null
+            offlineHostSinceMs = 0L
+        }
+
+        // Phases without automatic timer expiry do not proceed to expiry transitions.
+        if (phase == GamePhase.LOBBY || phase == GamePhase.CONFIGURING || phase == GamePhase.CYCLE_RESULTS) return
 
         val isCoord = snapshot.gameState.coordinatorUid == uid || snapshot.metadata.hostUid == uid
         // Fallback: if coordinator hasn't closed a phase 5s past deadline, oldest connected player may step in.
@@ -394,8 +428,10 @@ class GameViewModel(
                 repo.transitionPhase(code, snapshot, next, resetProgress = true)
             }
             GamePhase.WRITING -> runCoordinatorAction {
-                val ok = repo.transitionPhase(code, snapshot, GamePhase.SELECTING)
-                if (ok) repo.buildQueueAndPresentFirst(code, _uiState.value.room ?: snapshot)
+                val nextState = repo.transitionPhase(code, snapshot, GamePhase.SELECTING)
+                if (nextState != null) {
+                    repo.buildQueueAndPresentFirst(code, snapshot.copy(gameState = nextState))
+                }
             }
             GamePhase.SELECTING -> runCoordinatorAction {
                 repo.buildQueueAndPresentFirst(code, snapshot)
@@ -549,12 +585,26 @@ class GameViewModel(
             _uiState.update { it.copy(activeError = DelataError.Unexpected((validation as QuestionNormalizer.ValidationResult.Invalid).reason)) }
             return
         }
+        val cycle = snap.gameState.cycle
+        if (submittedCycle != cycle) {
+            submittedCycle = cycle
+            submittedCount = 0
+        }
+        val requiredCount = snap.settings.questionsPerPlayer.coerceIn(1, 5)
+        val indexToSubmit = submittedCount.coerceIn(0, requiredCount - 1)
+        val markDone = (indexToSubmit + 1) >= requiredCount
         viewModelScope.launch {
-            when (val res = repo.submitQuestion(code, snap.gameState.cycle, draft)) {
+            when (val res = repo.submitQuestion(code, cycle, draft, markDone = markDone, index = indexToSubmit)) {
                 is RepoResult.Ok -> {
+                    submittedCount = indexToSubmit + 1
                     sound.play(DelataSound.SUBMIT)
                     haptics.trigger(DelataHaptic.CONFIRM)
-                    _uiState.update { it.copy(submittedInCycle = snap.gameState.cycle, myDraftQuestion = "") }
+                    _uiState.update {
+                        it.copy(
+                            submittedInCycle = if (markDone) cycle else it.submittedInCycle,
+                            myDraftQuestion = ""
+                        )
+                    }
                 }
                 is RepoResult.Err -> {
                     feedbackError()
@@ -681,6 +731,10 @@ class GameViewModel(
         tickerJob?.cancel()
         roomJob = null
         tickerJob = null
+        offlineHostUidTracked = null
+        offlineHostSinceMs = 0L
+        submittedCycle = -1
+        submittedCount = 0
         _uiState.update {
             DelataUiState(
                 activeError = error,

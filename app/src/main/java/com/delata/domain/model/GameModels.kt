@@ -217,6 +217,7 @@ data class Player(
     val isReady: Boolean = true,
     val isConnected: Boolean = true,
     val isKicked: Boolean = false,
+    val hasLeft: Boolean = false,
     val joinedAt: Long = 0L,
     val lastSeenAt: Long = 0L
 ) {
@@ -237,9 +238,10 @@ data class GameState(
     val activeQuestionCategory: String = "",
     val coordinatorUid: String = "",
     val lastEventType: String = "",
-    val suspenseMessageIndex: Int = 0
+    val suspenseMessageIndex: Int = 0,
+    val activeRoundKey: String = "c${cycle}_r${roundIndex}"
 ) {
-    val roundKey: String get() = "c${cycle}_r${roundIndex}"
+    val roundKey: String get() = activeRoundKey.ifBlank { "c${cycle}_r${roundIndex}" }
 }
 
 data class PhaseProgress(
@@ -361,7 +363,7 @@ data class RoomSnapshot(
 ) {
     val activePlayers: List<Player>
         get() = players.values
-            .filter { !it.isKicked }
+            .filter { !it.isKicked && !it.hasLeft }
             .sortedWith(compareByDescending<Player> { it.isHost }.thenBy { it.joinedAt })
 
     val connectedPlayers: List<Player>

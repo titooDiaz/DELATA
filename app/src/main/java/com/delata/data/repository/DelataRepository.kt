@@ -29,6 +29,7 @@ import com.delata.domain.model.RoundResult
 import com.delata.domain.model.SpecialEvent
 import com.delata.domain.model.VoteVisibility
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.ChildEventListener
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
@@ -41,6 +42,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 
 sealed interface RepoResult<out T> {
@@ -52,10 +55,18 @@ class DelataRepository(
     private val context: Context,
     private val questionCatalog: LocalQuestionCatalog
 ) {
+    @Volatile
     private var auth: FirebaseAuth? = null
-    private var database: FirebaseDatabase? = null
-    private var lastReactionSentMs: Long = 0L
 
+    @Volatile
+    private var database: FirebaseDatabase? = null
+
+    private val lastReactionSentMs = AtomicLong(0L)
+
+    @Volatile
+    private var lastQueueBuildKey: String? = null
+
+    @Volatile
     var isEmulatorActive: Boolean = false
         private set
 
@@ -130,7 +141,7 @@ class DelataRepository(
                     data.value = initialMeta
                     Transaction.success(data)
                 }
-            }
+            } != null
             if (created) {
                 return runCatching {
                     // Step 1: write settings & host player first so RTDB rules evaluating
@@ -145,6 +156,7 @@ class DelataRepository(
                             "isReady" to true,
                             "isConnected" to true,
                             "isKicked" to false,
+                            "hasLeft" to false,
                             "joinedAt" to ServerValue.TIMESTAMP,
                             "lastSeenAt" to ServerValue.TIMESTAMP
                         )
@@ -189,7 +201,20 @@ class DelataRepository(
         val db = database ?: return RepoResult.Err(DelataError.FirebaseNotConfigured)
 
         return try {
-            val publicSnap = db.getReference(FirebasePaths.publicRoot(code)).get().await()
+            val publicSnap = try {
+                db.getReference(FirebasePaths.publicRoot(code)).get().await()
+            } catch (t: Throwable) {
+                val mapped = FirebaseErrorMapper.fromThrowable(t)
+                if (mapped is DelataError.PermissionDenied) {
+                    val selfSnap = runCatching {
+                        db.getReference(FirebasePaths.player(code, uid)).get().await()
+                    }.getOrNull()
+                    if (selfSnap?.child("isKicked")?.getValue(Boolean::class.java) == true) {
+                        return RepoResult.Err(DelataError.Kicked)
+                    }
+                }
+                throw t
+            }
             if (!publicSnap.exists()) return RepoResult.Err(DelataError.RoomNotFound)
 
             val meta = parseMetadata(publicSnap.child("metadata"))
@@ -199,10 +224,10 @@ class DelataRepository(
             val existingSelf = players[uid]
 
             if (existingSelf?.isKicked == true) return RepoResult.Err(DelataError.Kicked)
-            if (meta.status == "FINISHED") return RepoResult.Err(DelataError.RoomClosed)
+            if (meta.status != "OPEN") return RepoResult.Err(DelataError.RoomClosed)
 
-            if (existingSelf == null) {
-                val activeCount = players.values.count { !it.isKicked }
+            if (existingSelf == null || existingSelf.hasLeft) {
+                val activeCount = players.values.count { !it.isKicked && !it.hasLeft }
                 if (activeCount >= settings.maxPlayers) return RepoResult.Err(DelataError.RoomFull)
                 if (meta.locked) return RepoResult.Err(DelataError.RoomClosed)
                 val lateAllowed = when (settings.lateJoinMode) {
@@ -215,7 +240,10 @@ class DelataRepository(
 
             // Deduplicate visible player name politely if another active player uses it
             val baseName = playerName.trim().take(18).ifBlank { "Jugador" }
-            val taken = players.values.filter { !it.isKicked && it.uid != uid }.map { it.name.lowercase() }.toSet()
+            val taken = players.values
+                .filter { !it.isKicked && !it.hasLeft && it.uid != uid }
+                .map { it.name.lowercase() }
+                .toSet()
             var finalName = baseName
             var suffix = 2
             while (finalName.lowercase() in taken && suffix < 20) {
@@ -231,6 +259,7 @@ class DelataRepository(
                 "isReady" to (existingSelf?.isReady ?: true),
                 "isConnected" to true,
                 "isKicked" to false,
+                "hasLeft" to false,
                 "joinedAt" to (existingSelf?.joinedAt?.takeIf { it > 0L } ?: ServerValue.TIMESTAMP),
                 "lastSeenAt" to ServerValue.TIMESTAMP
             )
@@ -242,8 +271,8 @@ class DelataRepository(
     }
 
     /**
-     * Observes ONLY the specific room's public node + `.info/connected` + `.info/serverTimeOffset`
-     * (never listening to global `/rooms` to minimize Spark download quota!).
+     * Observes granular subnodes under `/rooms/{code}/public` + `.info/connected` + `.info/serverTimeOffset`
+     * (never listening to global `/rooms` or monolith `public/` to minimize Spark download quota).
      */
     fun observeRoom(code: String): Flow<RoomSnapshot> = callbackFlow {
         val db = database ?: run {
@@ -251,56 +280,193 @@ class DelataRepository(
             return@callbackFlow
         }
         val uid = auth?.currentUser?.uid
-        var latestPublic = RoomSnapshot(metadata = RoomMetadata(roomCode = code))
+        val isClosed = AtomicBoolean(false)
+
+        var latestMetadata = RoomMetadata(roomCode = code)
+        var latestSettings = GameSettings()
+        var latestPlayers: Map<String, Player> = emptyMap()
+        var latestGameState = GameState()
+        var latestProgress = PhaseProgress()
+        var latestCurrentResult: RoundResult? = null
+        val historyMap = linkedMapOf<String, RoundResult>()
+        var latestReactions: List<ReactionEvent> = emptyList()
         var offsetMs = 0L
         var connected = true
 
-        fun emitNow() {
-            trySend(latestPublic.copy(serverTimeOffsetMs = offsetMs, isConnected = connected))
+        var hasMetadata = false
+        var hasPlayers = false
+        var hasGameState = false
+
+        fun buildSnapshot(): RoomSnapshot = RoomSnapshot(
+            metadata = latestMetadata,
+            settings = latestSettings,
+            players = latestPlayers,
+            gameState = latestGameState,
+            progress = latestProgress,
+            currentResult = latestCurrentResult,
+            history = historyMap.values.sortedWith(compareBy({ it.cycle }, { it.roundIndex })),
+            reactions = latestReactions,
+            serverTimeOffsetMs = offsetMs,
+            isConnected = connected
+        )
+
+        fun emitNow(force: Boolean = false) {
+            if (isClosed.get()) return
+            if (!force && (!hasMetadata || !hasPlayers || !hasGameState)) return
+            trySend(buildSnapshot())
         }
 
-        val publicRef = db.getReference(FirebasePaths.publicRoot(code))
+        val metadataRef = db.getReference(FirebasePaths.metadata(code))
+        val settingsRef = db.getReference(FirebasePaths.settings(code))
+        val playersRef = db.getReference(FirebasePaths.players(code))
+        val gameStateRef = db.getReference(FirebasePaths.gameState(code))
+        val progressRef = db.getReference(FirebasePaths.progress(code))
+        val currentResultRef = db.getReference(FirebasePaths.currentResult(code))
+        val historyRef = db.getReference(FirebasePaths.history(code))
+        val reactionsQuery = db.getReference(FirebasePaths.reactions(code))
+            .orderByChild("timestamp")
+            .limitToLast(16)
         val connectedRef = db.getReference(FirebasePaths.INFO_CONNECTED)
         val offsetRef = db.getReference(FirebasePaths.INFO_SERVER_TIME_OFFSET)
 
-        val publicListener = object : ValueEventListener {
+        val metadataListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 if (!snapshot.exists()) {
-                    latestPublic = latestPublic.copy(metadata = RoomMetadata(roomCode = code, status = "DELETED"))
-                    emitNow()
+                    latestMetadata = RoomMetadata(roomCode = code, status = "DELETED")
+                    hasMetadata = true
+                    emitNow(force = true)
                     return
                 }
-                val historyList = snapshot.child("history").children.mapNotNull { parseResult(it) }
-                    .sortedWith(compareBy({ it.cycle }, { it.roundIndex }))
-                val reactionsList = snapshot.child("reactions").children.mapNotNull { parseReaction(it) }
-                    .sortedBy { it.timestamp }
-                    .takeLast(16)
-                latestPublic = RoomSnapshot(
-                    metadata = parseMetadata(snapshot.child("metadata")),
-                    settings = parseSettings(snapshot.child("settings")),
-                    players = parsePlayers(snapshot.child("players")),
-                    gameState = parseGameState(snapshot.child("gameState")),
-                    progress = parseProgress(snapshot.child("progress")),
-                    currentResult = if (snapshot.child("currentResult").exists()) parseResult(snapshot.child("currentResult")) else null,
-                    history = historyList,
-                    reactions = reactionsList,
-                    serverTimeOffsetMs = offsetMs,
-                    isConnected = connected
-                )
+                latestMetadata = parseMetadata(snapshot)
+                hasMetadata = true
                 emitNow()
             }
 
             override fun onCancelled(error: DatabaseError) {
-                // Surface disconnect state gently rather than crashing the flow
-                connected = false
+                if (error.code == DatabaseError.PERMISSION_DENIED && uid != null) {
+                    db.getReference(FirebasePaths.player(code, uid)).get()
+                        .addOnSuccessListener { selfSnap ->
+                            if (isClosed.get()) return@addOnSuccessListener
+                            if (selfSnap.child("isKicked").getValue(Boolean::class.java) == true) {
+                                val kickedPlayer = Player(
+                                    uid = uid,
+                                    name = selfSnap.child("name").getValue(String::class.java) ?: "Jugador",
+                                    avatarId = selfSnap.child("avatarId").getValue(String::class.java) ?: "fox",
+                                    isKicked = true
+                                )
+                                latestPlayers = latestPlayers + (uid to kickedPlayer)
+                                emitNow(force = true)
+                            } else {
+                                connected = false
+                                emitNow(force = true)
+                            }
+                        }
+                        .addOnFailureListener {
+                            connected = false
+                            emitNow(force = true)
+                        }
+                } else {
+                    connected = false
+                    emitNow(force = true)
+                }
+            }
+        }
+
+        val settingsListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                if (snapshot.exists()) {
+                    latestSettings = parseSettings(snapshot)
+                    emitNow()
+                }
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
+        }
+
+        val playersListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                latestPlayers = parsePlayers(snapshot)
+                hasPlayers = true
+                val self = if (uid != null) latestPlayers[uid] else null
+                emitNow(force = self?.isKicked == true)
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
+        }
+
+        val gameStateListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                if (snapshot.exists()) {
+                    latestGameState = parseGameState(snapshot)
+                    hasGameState = true
+                    emitNow()
+                }
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
+        }
+
+        val progressListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                latestProgress = parseProgress(snapshot)
                 emitNow()
             }
+
+            override fun onCancelled(error: DatabaseError) {}
+        }
+
+        val currentResultListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                latestCurrentResult = if (snapshot.exists()) parseResult(snapshot) else null
+                emitNow()
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
+        }
+
+        val historyListener = object : ChildEventListener {
+            override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
+                val parsed = parseResult(snapshot) ?: return
+                historyMap[parsed.roundKey] = parsed
+                emitNow()
+            }
+
+            override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {
+                val parsed = parseResult(snapshot) ?: return
+                historyMap[parsed.roundKey] = parsed
+                emitNow()
+            }
+
+            override fun onChildRemoved(snapshot: DataSnapshot) {
+                val key = snapshot.key ?: return
+                if (historyMap.remove(key) != null) emitNow()
+            }
+
+            override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
+            override fun onCancelled(error: DatabaseError) {}
+        }
+
+        val reactionsListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                latestReactions = snapshot.children.mapNotNull { parseReaction(it) }
+                    .sortedBy { it.timestamp }
+                    .takeLast(16)
+                emitNow()
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
         }
 
         val connectedListener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
+                if (isClosed.get()) return
                 connected = snapshot.getValue(Boolean::class.java) ?: false
                 if (connected && uid != null) {
+                    val self = latestPlayers[uid]
+                    if (self?.isKicked == true || self?.hasLeft == true) {
+                        emitNow()
+                        return
+                    }
                     val presenceRef = db.getReference(FirebasePaths.presence(code, uid))
                     val playerConnRef = db.getReference("${FirebasePaths.player(code, uid)}/isConnected")
                     val playerSeenRef = db.getReference("${FirebasePaths.player(code, uid)}/lastSeenAt")
@@ -308,9 +474,15 @@ class DelataRepository(
                     presenceRef.onDisconnect().setValue(
                         mapOf("state" to "offline", "lastChanged" to ServerValue.TIMESTAMP)
                     ).addOnCompleteListener {
+                        if (isClosed.get()) return@addOnCompleteListener
+                        val currentSelf = latestPlayers[uid]
+                        if (currentSelf?.isKicked == true || currentSelf?.hasLeft == true) return@addOnCompleteListener
                         presenceRef.setValue(mapOf("state" to "online", "lastChanged" to ServerValue.TIMESTAMP))
                     }
                     playerConnRef.onDisconnect().setValue(false).addOnCompleteListener {
+                        if (isClosed.get()) return@addOnCompleteListener
+                        val currentSelf = latestPlayers[uid]
+                        if (currentSelf?.isKicked == true || currentSelf?.hasLeft == true) return@addOnCompleteListener
                         playerConnRef.setValue(true)
                         playerSeenRef.setValue(ServerValue.TIMESTAMP)
                     }
@@ -330,12 +502,27 @@ class DelataRepository(
             override fun onCancelled(error: DatabaseError) {}
         }
 
-        publicRef.addValueEventListener(publicListener)
+        metadataRef.addValueEventListener(metadataListener)
+        settingsRef.addValueEventListener(settingsListener)
+        playersRef.addValueEventListener(playersListener)
+        gameStateRef.addValueEventListener(gameStateListener)
+        progressRef.addValueEventListener(progressListener)
+        currentResultRef.addValueEventListener(currentResultListener)
+        historyRef.addChildEventListener(historyListener)
+        reactionsQuery.addValueEventListener(reactionsListener)
         connectedRef.addValueEventListener(connectedListener)
         offsetRef.addValueEventListener(offsetListener)
 
         awaitClose {
-            publicRef.removeEventListener(publicListener)
+            isClosed.set(true)
+            metadataRef.removeEventListener(metadataListener)
+            settingsRef.removeEventListener(settingsListener)
+            playersRef.removeEventListener(playersListener)
+            gameStateRef.removeEventListener(gameStateListener)
+            progressRef.removeEventListener(progressListener)
+            currentResultRef.removeEventListener(currentResultListener)
+            historyRef.removeEventListener(historyListener)
+            reactionsQuery.removeEventListener(reactionsListener)
             connectedRef.removeEventListener(connectedListener)
             offsetRef.removeEventListener(offsetListener)
         }
@@ -387,6 +574,16 @@ class DelataRepository(
         }
     }
 
+    suspend fun reconcileCoordinatorIfHost(code: String, snapshot: RoomSnapshot): Boolean {
+        val db = database ?: return false
+        val uid = auth?.currentUser?.uid ?: return false
+        if (snapshot.metadata.hostUid != uid || snapshot.gameState.coordinatorUid == uid) return false
+        return runCatching {
+            db.getReference("${FirebasePaths.gameState(code)}/coordinatorUid").setValue(uid).await()
+            true
+        }.getOrDefault(false)
+    }
+
     /**
      * Automatic host takeover if the current host is marked disconnected,
      * using an atomic transaction on `public/metadata`.
@@ -405,7 +602,7 @@ class DelataRepository(
                 data.child("hostUid").value = uid
                 Transaction.success(data)
             }
-        }
+        } != null
         if (claimed) {
             runCatching {
                 val updates = mapOf<String, Any>(
@@ -423,6 +620,11 @@ class DelataRepository(
         val db = database ?: return
         val uid = auth?.currentUser?.uid ?: return
         runCatching {
+            val presenceRef = db.getReference(FirebasePaths.presence(code, uid))
+            val playerConnRef = db.getReference("${FirebasePaths.player(code, uid)}/isConnected")
+            runCatching { presenceRef.onDisconnect().cancel().await() }
+            runCatching { playerConnRef.onDisconnect().cancel().await() }
+
             val others = snapshot.activePlayers.filter { it.uid != uid && it.isConnected }
             if (snapshot.metadata.hostUid == uid && others.isNotEmpty()) {
                 val nextHost = others.minByOrNull { it.joinedAt }!!
@@ -430,7 +632,12 @@ class DelataRepository(
             }
             val updates = mapOf<String, Any>(
                 "${FirebasePaths.player(code, uid)}/isConnected" to false,
-                "${FirebasePaths.player(code, uid)}/isKicked" to true
+                "${FirebasePaths.player(code, uid)}/hasLeft" to true,
+                "${FirebasePaths.player(code, uid)}/lastSeenAt" to ServerValue.TIMESTAMP,
+                FirebasePaths.presence(code, uid) to mapOf(
+                    "state" to "offline",
+                    "lastChanged" to ServerValue.TIMESTAMP
+                )
             )
             db.reference.updateChildren(updates).await()
         }
@@ -438,13 +645,24 @@ class DelataRepository(
 
     suspend fun finishAndCloseRoom(code: String) {
         val db = database ?: return
+        val uid = auth?.currentUser?.uid
         runCatching {
-            val updates = mapOf<String, Any>(
+            if (uid != null) {
+                runCatching { db.getReference(FirebasePaths.presence(code, uid)).onDisconnect().cancel().await() }
+                runCatching { db.getReference("${FirebasePaths.player(code, uid)}/isConnected").onDisconnect().cancel().await() }
+            }
+            // Step 1: mark room FINISHED and clear reactions so RTDB rules evaluating
+            // metadata/status == 'FINISHED' allow purging private/ in step 2.
+            val step1 = mapOf<String, Any?>(
                 "${FirebasePaths.metadata(code)}/status" to "FINISHED",
                 "${FirebasePaths.metadata(code)}/locked" to true,
-                "${FirebasePaths.gameState(code)}/phase" to GamePhase.FINISHED.name
+                "${FirebasePaths.gameState(code)}/phase" to GamePhase.FINISHED.name,
+                FirebasePaths.reactions(code) to null
             )
-            db.reference.updateChildren(updates).await()
+            db.reference.updateChildren(step1).await()
+
+            // Step 2: purge private/ submissions, queue, votes, and predictions.
+            db.getReference(FirebasePaths.privateRoot(code)).setValue(null).await()
         }
     }
 
@@ -453,16 +671,20 @@ class DelataRepository(
         cycle: Int,
         questionText: String,
         category: String = "PERSONALIZADA",
-        markDone: Boolean = true
+        markDone: Boolean = true,
+        index: Int = 0
     ): RepoResult<Unit> {
         val db = database ?: return RepoResult.Err(DelataError.FirebaseNotConfigured)
         val uid = auth?.currentUser?.uid ?: return RepoResult.Err(DelataError.PermissionDenied)
+        if (index !in 0..4) {
+            return RepoResult.Err(DelataError.Unexpected("Índice de pregunta inválido."))
+        }
         val validation = QuestionNormalizer.validate(questionText)
         if (validation !is QuestionNormalizer.ValidationResult.Valid) {
             return RepoResult.Err(DelataError.Unexpected((validation as QuestionNormalizer.ValidationResult.Invalid).reason))
         }
         val payload = mapOf(
-            "id" to "q_${uid.take(6)}_${System.currentTimeMillis()}",
+            "id" to "q_${uid.take(6)}_${System.currentTimeMillis()}_$index",
             "authorUid" to uid,
             "text" to validation.fullText,
             "category" to category,
@@ -470,7 +692,7 @@ class DelataRepository(
         )
         return runCatching {
             val updates = mutableMapOf<String, Any>(
-                FirebasePaths.playerSubmissions(code, cycle, uid) to payload
+                FirebasePaths.playerSubmission(code, cycle, uid, index) to payload
             )
             if (markDone) {
                 updates["${FirebasePaths.progress(code)}/submittedUids/$uid"] = true
@@ -539,8 +761,11 @@ class DelataRepository(
 
     suspend fun sendReaction(code: String, roundKey: String, emoji: String) {
         val now = System.currentTimeMillis()
-        if (now - lastReactionSentMs < 550L) return // Rate-limit client writes to protect Spark quota
-        lastReactionSentMs = now
+        while (true) {
+            val prev = lastReactionSentMs.get()
+            if (now - prev < 550L) return // Rate-limit client writes to protect Spark quota
+            if (lastReactionSentMs.compareAndSet(prev, now)) break
+        }
         val db = database ?: return
         val uid = auth?.currentUser?.uid ?: return
         val id = "${uid.take(4)}_${now % 1000000}"
@@ -558,6 +783,7 @@ class DelataRepository(
 
     /**
      * Optimistic transactional state transition to avoid race conditions between devices.
+     * Returns the server-committed [GameState] so chained transitions do not wait on listeners.
      */
     suspend fun transitionPhase(
         code: String,
@@ -572,15 +798,15 @@ class DelataRepository(
         questionAuthorUid: String? = null,
         questionCategory: String? = null,
         lastEventType: String? = null
-    ): Boolean {
-        val db = database ?: return false
-        val uid = auth?.currentUser?.uid ?: return false
+    ): GameState? {
+        val db = database ?: return null
+        val uid = auth?.currentUser?.uid ?: return null
         val expectedVersion = snapshot.gameState.version
         val expectedPhase = snapshot.gameState.phase
         val nowMs = snapshot.estimatedServerNow
         val stateRef = db.getReference(FirebasePaths.gameState(code))
 
-        val transitioned = runTransactionSuspend(stateRef) { data ->
+        val committedSnap = runTransactionSuspend(stateRef) { data ->
             val currentPhase = GamePhase.fromWire(data.child("phase").value as? String)
             val currentVersion = (data.child("version").value as? Number)?.toLong() ?: 0L
             if (currentVersion != expectedVersion || currentPhase != expectedPhase) {
@@ -589,25 +815,36 @@ class DelataRepository(
             if (!GameStateMachine.canTransition(currentPhase, targetPhase)) {
                 return@runTransactionSuspend Transaction.abort()
             }
+            val currentCycle = (data.child("cycle").value as? Number)?.toInt() ?: 1
+            val currentRoundIndex = (data.child("roundIndex").value as? Number)?.toInt() ?: 0
             val currentState = GameState(
                 phase = currentPhase,
                 version = currentVersion,
-                cycle = (data.child("cycle").value as? Number)?.toInt() ?: 1,
-                roundIndex = (data.child("roundIndex").value as? Number)?.toInt() ?: 0,
+                cycle = currentCycle,
+                roundIndex = currentRoundIndex,
                 totalQuestionsInCycle = (data.child("totalQuestionsInCycle").value as? Number)?.toInt() ?: 0,
+                phaseStartedAt = (data.child("phaseStartedAt").value as? Number)?.toLong() ?: 0L,
+                phaseEndsAt = (data.child("phaseEndsAt").value as? Number)?.toLong() ?: 0L,
                 activeQuestionId = data.child("activeQuestionId").value as? String ?: "",
                 activeQuestionText = data.child("activeQuestionText").value as? String ?: "",
                 activeQuestionAuthorUid = data.child("activeQuestionAuthorUid").value as? String ?: "",
                 activeQuestionCategory = data.child("activeQuestionCategory").value as? String ?: "",
-                coordinatorUid = data.child("coordinatorUid").value as? String ?: uid
+                coordinatorUid = data.child("coordinatorUid").value as? String ?: "",
+                lastEventType = data.child("lastEventType").value as? String ?: "",
+                activeRoundKey = data.child("activeRoundKey").value as? String ?: "c${currentCycle}_r${currentRoundIndex}"
             )
+            val nextCoordinatorUid = if (snapshot.metadata.hostUid == uid) {
+                uid
+            } else {
+                currentState.coordinatorUid.ifBlank { snapshot.metadata.hostUid }
+            }
             val next = GameStateMachine.buildTransition(
                 current = currentState,
                 expectedVersion = expectedVersion,
                 target = targetPhase,
                 settings = snapshot.settings,
                 nowMs = nowMs,
-                coordinatorUid = uid,
+                coordinatorUid = nextCoordinatorUid,
                 cycle = cycleOverride ?: currentState.cycle,
                 roundIndex = roundIndexOverride ?: currentState.roundIndex,
                 totalQuestionsInCycle = totalQuestionsOverride ?: currentState.totalQuestionsInCycle,
@@ -620,75 +857,111 @@ class DelataRepository(
 
             data.value = next.toMap()
             Transaction.success(data)
-        }
+        } ?: return null
 
-        if (transitioned && resetProgress) {
+        if (resetProgress) {
             runCatching {
                 db.getReference(FirebasePaths.progress(code)).setValue(
-                    mapOf("eligibleCount" to snapshot.activePlayers.size)
+                    mapOf("eligibleCount" to snapshot.connectedPlayers.size.coerceAtLeast(1))
                 ).await()
             }
         }
-        return transitioned
+        return parseGameState(committedSnap)
     }
 
     /**
      * Coordinator builds the deterministic question queue for [cycle] from private submissions
      * (or local catalog when empty / AUTOMATIC mode), stores it under `private/questionQueue`,
      * and moves into `PRESENTING` with the first question.
+     * Idempotent by `(cycle, version)` and existing `questionQueue/{cycle}`.
      */
     suspend fun buildQueueAndPresentFirst(code: String, snapshot: RoomSnapshot): Boolean {
         val db = database ?: return false
         val cycle = snapshot.gameState.cycle
-        val seed = (code.hashCode().toLong() * 31L) + cycle * 997L + snapshot.gameState.version
+        val buildKey = "$code:$cycle:${snapshot.gameState.version}"
+        if (lastQueueBuildKey == buildKey) return false
 
-        val chosen: List<RawSubmission> = if (snapshot.settings.gameMode == GameMode.AUTOMATIC) {
-            val targetCount = snapshot.activePlayers.size.coerceAtLeast(3) * snapshot.settings.questionsPerPlayer
-            questionCatalog.pickUnique(targetCount.coerceAtMost(12), snapshot.settings.intensity, seed = seed).map {
-                RawSubmission(id = it.id, authorUid = "", text = it.text, category = it.category)
-            }
+        val existingQueueSnap = runCatching {
+            db.getReference(FirebasePaths.questionQueue(code, cycle)).get().await()
+        }.getOrNull()
+
+        val chosen: List<RawSubmission> = if (existingQueueSnap != null && existingQueueSnap.exists() && existingQueueSnap.childrenCount > 0L) {
+            existingQueueSnap.children
+                .sortedBy { it.key?.toIntOrNull() ?: Int.MAX_VALUE }
+                .mapNotNull { child ->
+                    val text = child.child("text").getValue(String::class.java) ?: return@mapNotNull null
+                    val id = child.child("id").getValue(String::class.java) ?: child.key.orEmpty()
+                    val authorUid = child.child("authorUid").getValue(String::class.java).orEmpty()
+                    val cat = child.child("category").getValue(String::class.java) ?: "PERSONALIZADA"
+                    RawSubmission(id = id, authorUid = authorUid, text = text, category = cat)
+                }
         } else {
-            val subsSnap = runCatching { db.getReference(FirebasePaths.submissions(code, cycle)).get().await() }.getOrNull()
-            val rawList = subsSnap?.children?.mapNotNull { child ->
-                val text = child.child("text").getValue(String::class.java) ?: return@mapNotNull null
-                val id = child.child("id").getValue(String::class.java) ?: child.key.orEmpty()
-                val authorUid = child.child("authorUid").getValue(String::class.java) ?: child.key.orEmpty()
-                val cat = child.child("category").getValue(String::class.java) ?: "PERSONALIZADA"
-                RawSubmission(id = id, authorUid = authorUid, text = text, category = cat)
-            }.orEmpty()
-            val deduped = QuestionNormalizer.deduplicateAndShuffle(rawList, seed)
-            if (deduped.isNotEmpty()) {
-                deduped
-            } else if (snapshot.settings.autoSuggestions) {
-                val targetCount = snapshot.activePlayers.size.coerceAtLeast(3)
-                questionCatalog.pickUnique(targetCount.coerceAtMost(8), snapshot.settings.intensity, seed = seed).map {
+            val seed = (code.hashCode().toLong() * 31L) + cycle * 997L + snapshot.gameState.version
+            val built: List<RawSubmission> = if (snapshot.settings.gameMode == GameMode.AUTOMATIC) {
+                val targetCount = snapshot.activePlayers.size.coerceAtLeast(3) * snapshot.settings.questionsPerPlayer
+                questionCatalog.pickUnique(targetCount.coerceAtMost(12), snapshot.settings.intensity, seed = seed).map {
                     RawSubmission(id = it.id, authorUid = "", text = it.text, category = it.category)
                 }
             } else {
-                emptyList()
+                val subsSnap = runCatching { db.getReference(FirebasePaths.submissions(code, cycle)).get().await() }.getOrNull()
+                val rawList = mutableListOf<RawSubmission>()
+                subsSnap?.children?.forEach { uidSnap ->
+                    if (uidSnap.hasChild("text")) {
+                        // Legacy flat schema fallback: submissions/{cycle}/{uid}
+                        val text = uidSnap.child("text").getValue(String::class.java) ?: return@forEach
+                        val id = uidSnap.child("id").getValue(String::class.java) ?: uidSnap.key.orEmpty()
+                        val authorUid = uidSnap.child("authorUid").getValue(String::class.java) ?: uidSnap.key.orEmpty()
+                        val cat = uidSnap.child("category").getValue(String::class.java) ?: "PERSONALIZADA"
+                        rawList.add(RawSubmission(id = id, authorUid = authorUid, text = text, category = cat))
+                    } else {
+                        // Multi-submission schema: submissions/{cycle}/{uid}/{index}
+                        val uidKey = uidSnap.key.orEmpty()
+                        uidSnap.children
+                            .sortedBy { it.key?.toIntOrNull() ?: Int.MAX_VALUE }
+                            .forEach { idxSnap ->
+                                val text = idxSnap.child("text").getValue(String::class.java) ?: return@forEach
+                                val id = idxSnap.child("id").getValue(String::class.java) ?: "${uidKey}_${idxSnap.key.orEmpty()}"
+                                val authorUid = idxSnap.child("authorUid").getValue(String::class.java) ?: uidKey
+                                val cat = idxSnap.child("category").getValue(String::class.java) ?: "PERSONALIZADA"
+                                rawList.add(RawSubmission(id = id, authorUid = authorUid, text = text, category = cat))
+                            }
+                    }
+                }
+                val deduped = QuestionNormalizer.deduplicateAndShuffle(rawList, seed)
+                if (deduped.isNotEmpty()) {
+                    deduped
+                } else if (snapshot.settings.autoSuggestions) {
+                    val targetCount = snapshot.activePlayers.size.coerceAtLeast(3)
+                    questionCatalog.pickUnique(targetCount.coerceAtMost(8), snapshot.settings.intensity, seed = seed).map {
+                        RawSubmission(id = it.id, authorUid = "", text = it.text, category = it.category)
+                    }
+                } else {
+                    emptyList()
+                }
             }
+            if (built.isNotEmpty()) {
+                val queueMap = built.mapIndexed { idx, q ->
+                    idx.toString() to mapOf(
+                        "id" to q.id,
+                        "authorUid" to q.authorUid,
+                        "text" to q.text,
+                        "category" to q.category
+                    )
+                }.toMap()
+                runCatching {
+                    db.getReference(FirebasePaths.questionQueue(code, cycle)).setValue(queueMap).await()
+                }
+            }
+            built
         }
 
         if (chosen.isEmpty()) {
-            return transitionPhase(code, snapshot, GamePhase.WRITING, resetProgress = true)
-        }
-
-        val queueMap = chosen.mapIndexed { idx, q ->
-            idx.toString() to mapOf(
-                "id" to q.id,
-                "authorUid" to q.authorUid,
-                "text" to q.text,
-                "category" to q.category
-            )
-        }.toMap()
-
-        runCatching {
-            db.getReference(FirebasePaths.questionQueue(code, cycle)).setValue(queueMap).await()
+            return transitionPhase(code, snapshot, GamePhase.WRITING, resetProgress = true) != null
         }
 
         val first = chosen.first()
         val visibleAuthor = if (snapshot.settings.authorVisibility == AuthorVisibility.VISIBLE) first.authorUid else ""
-        return transitionPhase(
+        val nextState = transitionPhase(
             code = code,
             snapshot = snapshot,
             targetPhase = GamePhase.PRESENTING,
@@ -700,37 +973,68 @@ class DelataRepository(
             questionAuthorUid = visibleAuthor,
             questionCategory = first.category
         )
+        if (nextState != null) {
+            lastQueueBuildKey = buildKey
+            return true
+        }
+        return false
     }
 
     suspend fun presentNextQuestionOrCycleResults(code: String, snapshot: RoomSnapshot): Boolean {
         val db = database ?: return false
         val state = snapshot.gameState
+
+        // Persist reactionCount for the closing round before purging public/reactions.
+        if (state.phase == GamePhase.REVEALING || state.phase == GamePhase.REACTIONS) {
+            val rxSnap = runCatching { db.getReference(FirebasePaths.reactions(code)).get().await() }.getOrNull()
+            val rxCount = rxSnap?.children?.count {
+                it.child("roundKey").getValue(String::class.java) == state.roundKey
+            } ?: 0
+            if (rxCount > 0) {
+                val rxUpdates = mutableMapOf<String, Any>(
+                    "${FirebasePaths.historyRound(code, state.roundKey)}/reactionCount" to rxCount
+                )
+                if (snapshot.currentResult?.roundKey == state.roundKey) {
+                    rxUpdates["${FirebasePaths.currentResult(code)}/reactionCount"] = rxCount
+                }
+                runCatching { db.reference.updateChildren(rxUpdates).await() }
+            }
+        }
+
         val nextIdx = state.roundIndex + 1
-        if (nextIdx >= state.totalQuestionsInCycle) {
-            return transitionPhase(code, snapshot, GamePhase.CYCLE_RESULTS, resetProgress = false)
+        val nextState = if (nextIdx >= state.totalQuestionsInCycle) {
+            transitionPhase(code, snapshot, GamePhase.CYCLE_RESULTS, resetProgress = false)
+        } else {
+            val nextSnap = runCatching {
+                db.getReference("${FirebasePaths.questionQueue(code, state.cycle)}/$nextIdx").get().await()
+            }.getOrNull()
+            val text = nextSnap?.child("text")?.getValue(String::class.java)
+            if (text.isNullOrBlank()) {
+                transitionPhase(code, snapshot, GamePhase.CYCLE_RESULTS, resetProgress = false)
+            } else {
+                val id = nextSnap.child("id").getValue(String::class.java).orEmpty()
+                val rawAuthor = nextSnap.child("authorUid").getValue(String::class.java).orEmpty()
+                val cat = nextSnap.child("category").getValue(String::class.java) ?: "PERSONALIZADA"
+                val visibleAuthor = if (snapshot.settings.authorVisibility == AuthorVisibility.VISIBLE) rawAuthor else ""
+                transitionPhase(
+                    code = code,
+                    snapshot = snapshot,
+                    targetPhase = GamePhase.PRESENTING,
+                    resetProgress = true,
+                    roundIndexOverride = nextIdx,
+                    questionId = id,
+                    questionText = text,
+                    questionAuthorUid = visibleAuthor,
+                    questionCategory = cat
+                )
+            }
         }
-        val nextSnap = runCatching {
-            db.getReference("${FirebasePaths.questionQueue(code, state.cycle)}/$nextIdx").get().await()
-        }.getOrNull()
-        val text = nextSnap?.child("text")?.getValue(String::class.java)
-        if (text.isNullOrBlank()) {
-            return transitionPhase(code, snapshot, GamePhase.CYCLE_RESULTS, resetProgress = false)
+
+        if (nextState != null) {
+            runCatching { db.getReference(FirebasePaths.reactions(code)).setValue(null).await() }
+            return true
         }
-        val id = nextSnap.child("id").getValue(String::class.java).orEmpty()
-        val rawAuthor = nextSnap.child("authorUid").getValue(String::class.java).orEmpty()
-        val cat = nextSnap.child("category").getValue(String::class.java) ?: "PERSONALIZADA"
-        val visibleAuthor = if (snapshot.settings.authorVisibility == AuthorVisibility.VISIBLE) rawAuthor else ""
-        return transitionPhase(
-            code = code,
-            snapshot = snapshot,
-            targetPhase = GamePhase.PRESENTING,
-            resetProgress = true,
-            roundIndexOverride = nextIdx,
-            questionId = id,
-            questionText = text,
-            questionAuthorUid = visibleAuthor,
-            questionCategory = cat
-        )
+        return false
     }
 
     /**
@@ -800,7 +1104,7 @@ class DelataRepository(
             snapshot = snapshot,
             targetPhase = GamePhase.REVEALING,
             lastEventType = result.specialEvent.name
-        )
+        ) != null
     }
 
     suspend fun startNextCycle(code: String, snapshot: RoomSnapshot): Boolean {
@@ -817,7 +1121,7 @@ class DelataRepository(
             questionId = "",
             questionText = "",
             questionAuthorUid = ""
-        )
+        ) != null
     }
 
     suspend fun returnToLobby(code: String, snapshot: RoomSnapshot): Boolean =
@@ -829,18 +1133,18 @@ class DelataRepository(
             cycleOverride = snapshot.gameState.cycle + 1,
             roundIndexOverride = 0,
             totalQuestionsOverride = 0
-        )
+        ) != null
 
     // --- Transaction Helper ---
     private suspend fun runTransactionSuspend(
         ref: com.google.firebase.database.DatabaseReference,
         handler: (MutableData) -> Transaction.Result
-    ): Boolean = suspendCancellableCoroutine { cont ->
+    ): DataSnapshot? = suspendCancellableCoroutine { cont ->
         ref.runTransaction(object : Transaction.Handler {
             override fun doTransaction(currentData: MutableData): Transaction.Result = handler(currentData)
             override fun onComplete(error: DatabaseError?, committed: Boolean, currentData: DataSnapshot?) {
                 if (cont.isActive) {
-                    cont.resume(error == null && committed)
+                    cont.resume(if (error == null && committed) currentData else null)
                 }
             }
         })
@@ -885,7 +1189,8 @@ class DelataRepository(
         "activeQuestionAuthorUid" to activeQuestionAuthorUid,
         "activeQuestionCategory" to activeQuestionCategory,
         "coordinatorUid" to coordinatorUid,
-        "lastEventType" to lastEventType
+        "lastEventType" to lastEventType,
+        "activeRoundKey" to roundKey
     )
 
     private fun RoundResult.toMap(): Map<String, Any> = mapOf(
@@ -955,6 +1260,7 @@ class DelataRepository(
                     isReady = c.child("isReady").getValue(Boolean::class.java) ?: true,
                     isConnected = c.child("isConnected").getValue(Boolean::class.java) ?: true,
                     isKicked = c.child("isKicked").getValue(Boolean::class.java) ?: false,
+                    hasLeft = c.child("hasLeft").getValue(Boolean::class.java) ?: false,
                     joinedAt = c.child("joinedAt").getValue(Long::class.java) ?: 0L,
                     lastSeenAt = c.child("lastSeenAt").getValue(Long::class.java) ?: 0L
                 )
@@ -962,21 +1268,27 @@ class DelataRepository(
         }
     }
 
-    private fun parseGameState(s: DataSnapshot): GameState = GameState(
-        phase = GamePhase.fromWire(s.child("phase").getValue(String::class.java)),
-        version = s.child("version").getValue(Long::class.java) ?: 0L,
-        cycle = (s.child("cycle").getValue(Long::class.java) ?: 1L).toInt(),
-        roundIndex = (s.child("roundIndex").getValue(Long::class.java) ?: 0L).toInt(),
-        totalQuestionsInCycle = (s.child("totalQuestionsInCycle").getValue(Long::class.java) ?: 0L).toInt(),
-        phaseStartedAt = s.child("phaseStartedAt").getValue(Long::class.java) ?: 0L,
-        phaseEndsAt = s.child("phaseEndsAt").getValue(Long::class.java) ?: 0L,
-        activeQuestionId = s.child("activeQuestionId").getValue(String::class.java).orEmpty(),
-        activeQuestionText = s.child("activeQuestionText").getValue(String::class.java).orEmpty(),
-        activeQuestionAuthorUid = s.child("activeQuestionAuthorUid").getValue(String::class.java).orEmpty(),
-        activeQuestionCategory = s.child("activeQuestionCategory").getValue(String::class.java).orEmpty(),
-        coordinatorUid = s.child("coordinatorUid").getValue(String::class.java).orEmpty(),
-        lastEventType = s.child("lastEventType").getValue(String::class.java).orEmpty()
-    )
+    private fun parseGameState(s: DataSnapshot): GameState {
+        val cycle = (s.child("cycle").getValue(Long::class.java) ?: 1L).toInt()
+        val roundIndex = (s.child("roundIndex").getValue(Long::class.java) ?: 0L).toInt()
+        val rawRoundKey = s.child("activeRoundKey").getValue(String::class.java).orEmpty()
+        return GameState(
+            phase = GamePhase.fromWire(s.child("phase").getValue(String::class.java)),
+            version = s.child("version").getValue(Long::class.java) ?: 0L,
+            cycle = cycle,
+            roundIndex = roundIndex,
+            totalQuestionsInCycle = (s.child("totalQuestionsInCycle").getValue(Long::class.java) ?: 0L).toInt(),
+            phaseStartedAt = s.child("phaseStartedAt").getValue(Long::class.java) ?: 0L,
+            phaseEndsAt = s.child("phaseEndsAt").getValue(Long::class.java) ?: 0L,
+            activeQuestionId = s.child("activeQuestionId").getValue(String::class.java).orEmpty(),
+            activeQuestionText = s.child("activeQuestionText").getValue(String::class.java).orEmpty(),
+            activeQuestionAuthorUid = s.child("activeQuestionAuthorUid").getValue(String::class.java).orEmpty(),
+            activeQuestionCategory = s.child("activeQuestionCategory").getValue(String::class.java).orEmpty(),
+            coordinatorUid = s.child("coordinatorUid").getValue(String::class.java).orEmpty(),
+            lastEventType = s.child("lastEventType").getValue(String::class.java).orEmpty(),
+            activeRoundKey = rawRoundKey.ifBlank { "c${cycle}_r${roundIndex}" }
+        )
+    }
 
     private fun parseProgress(s: DataSnapshot): PhaseProgress = PhaseProgress(
         submittedUids = s.child("submittedUids").children.mapNotNull { it.key }.toSet(),

@@ -29,6 +29,7 @@ object FirebaseBootstrap {
     fun hasDefaultGoogleServices(context: Context): Boolean =
         FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }
 
+    @Synchronized
     fun resolve(
         context: Context,
         useLocalEmulator: Boolean,
@@ -37,6 +38,11 @@ object FirebaseBootstrap {
         // In debug builds, allow explicit connection to local Firebase Emulator Suite (zero cost).
         if (BuildConfig.DEBUG && useLocalEmulator) {
             val host = emulatorHost.trim().ifBlank { "10.0.2.2" }
+            val existingApp = FirebaseApp.getApps(context).firstOrNull { it.name == EMULATOR_APP_NAME }
+            if (existingApp != null && emulatorConfiguredHost != null && emulatorConfiguredHost != host) {
+                runCatching { existingApp.delete() }
+                emulatorConfiguredHost = null
+            }
             val app = FirebaseApp.getApps(context).firstOrNull { it.name == EMULATOR_APP_NAME }
                 ?: run {
                     val options = FirebaseOptions.Builder()
