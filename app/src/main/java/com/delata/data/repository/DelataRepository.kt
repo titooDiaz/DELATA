@@ -255,7 +255,7 @@ class DelataRepository(
                 "uid" to uid,
                 "name" to finalName,
                 "avatarId" to avatarId,
-                "isHost" to (existingSelf?.isHost ?: (meta.hostUid == uid)),
+                "isHost" to (meta.hostUid == uid),
                 "isReady" to (existingSelf?.isReady ?: true),
                 "isConnected" to true,
                 "isKicked" to false,
