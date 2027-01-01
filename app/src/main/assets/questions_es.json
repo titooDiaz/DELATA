@@ -1318,5 +1318,245 @@
     "intensity": 1,
     "language": "es",
     "enabled": true
+  },
+  {
+    "id": "amor_012",
+    "text": "¿Quién es más probable que se bese con alguien de la fiesta antes de medianoche?",
+    "category": "AMOR",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "amor_013",
+    "text": "¿Quién es más probable que confiese un amor platónico después de dos tragos?",
+    "category": "AMOR",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "amor_014",
+    "text": "¿Quién es más probable que tenga una cita secreta y jure que solo eran amigos?",
+    "category": "AMOR",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "relaciones_012",
+    "text": "¿Quién es más probable que termine una relación por mensaje de texto?",
+    "category": "RELACIONES",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "relaciones_013",
+    "text": "¿Quién es más probable que guarde capturas de pantalla de todas las peleas?",
+    "category": "RELACIONES",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "relaciones_014",
+    "text": "¿Quién es más probable que se meta en un triángulo amoroso sin darse cuenta?",
+    "category": "RELACIONES",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "caos_012",
+    "text": "¿Quién es más probable que se cuele en una fiesta privada fingiendo que es el organizador?",
+    "category": "CAOS",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "caos_013",
+    "text": "¿Quién es más probable que renuncie al trabajo en un arranque de drama?",
+    "category": "CAOS",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "caos_014",
+    "text": "¿Quién es más probable que cuente la verdad incómoda que nadie se atrevía a decir?",
+    "category": "CAOS",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "misterio_012",
+    "text": "¿Quién es más probable que borre su historial entero antes de prestar el celular?",
+    "category": "MISTERIO",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "misterio_013",
+    "text": "¿Quién es más probable que tenga un chat archivado que jamás abriría en público?",
+    "category": "MISTERIO",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "misterio_014",
+    "text": "¿Quién es más probable que se invente una identidad falsa para conocer a alguien?",
+    "category": "MISTERIO",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "verguenza_012",
+    "text": "¿Quién es más probable que lo descubran stalkeando con su cuenta real?",
+    "category": "VERGUENZA",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "verguenza_013",
+    "text": "¿Quién es más probable que mande una foto comprometedora al grupo familiar por error?",
+    "category": "VERGUENZA",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "verguenza_014",
+    "text": "¿Quién es más probable que se quede sin excusas cuando lo cachan en una mentira?",
+    "category": "VERGUENZA",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "redes_sociales_012",
+    "text": "¿Quién es más probable que filtre un chisme en mejores amigos y alguien le tome captura?",
+    "category": "REDES_SOCIALES",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "redes_sociales_013",
+    "text": "¿Quién es más probable que bloquee a alguien y lo desbloquee al día siguiente para espiar?",
+    "category": "REDES_SOCIALES",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "amistad_012",
+    "text": "¿Quién es más probable que haya silenciado el grupo de amigos durante meses?",
+    "category": "AMISTAD",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "amistad_013",
+    "text": "¿Quién es más probable que tenga un grupo paralelo para comentar lo que pasa en este?",
+    "category": "AMISTAD",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "personalidad_012",
+    "text": "¿Quién es más probable que juzgue en silencio a todo el mundo y sonría como si nada?",
+    "category": "PERSONALIDAD",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "aventuras_012",
+    "text": "¿Quién es más probable que se escape de madrugada a otra ciudad por un impulso?",
+    "category": "AVENTURAS",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "humor_012",
+    "text": "¿Quién es más probable que haga una broma tan pasada de tono que todos se queden callados?",
+    "category": "HUMOR",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "futuro_012",
+    "text": "¿Quién es más probable que se case en secreto en Las Vegas y avise por foto?",
+    "category": "FUTURO",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "hipotesis_012",
+    "text": "¿Quién es más probable que venda los secretos del grupo si le ofrecen un millón?",
+    "category": "HIPOTESIS",
+    "intensity": 3,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "amistad_014",
+    "text": "¿Quién es más probable que finja estar dormido para no salir de fiesta?",
+    "category": "AMISTAD",
+    "intensity": 2,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "personalidad_013",
+    "text": "¿Quién es más probable que guarde rencor por una tontería durante cinco años?",
+    "category": "PERSONALIDAD",
+    "intensity": 2,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "futuro_013",
+    "text": "¿Quién es más probable que deje todo para abrir un bar en la playa?",
+    "category": "FUTURO",
+    "intensity": 2,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "talentos_012",
+    "text": "¿Quién es más probable que convenza a un guardia de dejarlo pasar sin entrada?",
+    "category": "TALENTOS",
+    "intensity": 2,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "vida_cotidiana_012",
+    "text": "¿Quién es más probable que se coma la comida etiquetada de otra persona en la nevera?",
+    "category": "VIDA_COTIDIANA",
+    "intensity": 2,
+    "language": "es",
+    "enabled": true
+  },
+  {
+    "id": "absurdas_012",
+    "text": "¿Quién es más probable que apueste algo ridículo y tenga que cumplirlo en público?",
+    "category": "ABSURDAS",
+    "intensity": 2,
+    "language": "es",
+    "enabled": true
   }
 ]

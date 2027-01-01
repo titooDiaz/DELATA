@@ -10,12 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -29,6 +34,7 @@ import com.delata.domain.model.RoomSnapshot
 import com.delata.ui.components.DelataButton
 import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
+import com.delata.ui.components.DelataDialog
 import com.delata.ui.components.DelataPlayerCard
 import com.delata.ui.components.DelataProgressBar
 import com.delata.ui.components.DelataTimer
@@ -48,11 +54,14 @@ fun VotingScreen(
     onPassVote: () -> Unit,
     onPredict: (String) -> Unit,
     onTapFeedback: () -> Unit,
+    onSkipQuestion: () -> Unit = {},
     timerContent: @Composable () -> Unit = {
         DelataTimer(remainingSeconds = remainingSeconds, totalSeconds = totalSeconds)
     }
 ) {
     val roundKey = snapshot.gameState.roundKey
+    val isHost = myUid != null && snapshot.metadata.hostUid == myUid
+    var showSkipConfirm by remember(roundKey) { mutableStateOf(false) }
     val hasVoted = myVoteTargetUid != null || (myUid != null && myUid in snapshot.progress.votedUids)
     val canChange = snapshot.settings.allowVoteChange
     val showPredictions = hasVoted && snapshot.settings.predictionsEnabled && myPredictionTargetUid == null
@@ -182,10 +191,44 @@ fun VotingScreen(
                 fillColor = DelataColors.Blue
             )
         }
+
+        if (isHost) {
+            DelataButton(
+                text = "OMITIR PREGUNTA",
+                leadingEmoji = "⏭️",
+                style = DelataButtonStyle.SECONDARY,
+                height = 40.dp,
+                depth = 2.dp,
+                modifier = Modifier.width(236.dp),
+                onClick = { showSkipConfirm = true },
+                onTapFeedback = onTapFeedback
+            )
+        }
+    }
+
+    if (showSkipConfirm) {
+        val state = snapshot.gameState
+        val hasMoreQuestions = (state.roundIndex + 1) < state.totalQuestionsInCycle
+        DelataDialog(
+            title = "¿OMITIR ESTA PREGUNTA?",
+            message = if (hasMoreQuestions) {
+                "Se descartará sin registrar votos y pasarán a la siguiente pregunta."
+            } else {
+                "Es la última pregunta del ciclo. Se cerrará el ciclo y pasarán a los resultados."
+            },
+            emoji = "⏭️",
+            confirmText = "SÍ, OMITIR",
+            dismissText = "CANCELAR",
+            onConfirm = {
+                showSkipConfirm = false
+                onSkipQuestion()
+            },
+            onDismiss = { showSkipConfirm = false }
+        )
     }
 }
 
-@Preview(showBackground = true, showSystemUi = true)
+@Preview(showBackground = true, widthDp = 412, heightDp = 1040)
 @Composable
 private fun VotingScreenPreview() {
     val players = mapOf(

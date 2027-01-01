@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -237,6 +239,129 @@ fun RevealScreen(
                 }
             }
 
+            // Detectives de la ronda (uses existing RoundResult.predictionHits, 0 extra RTDB bytes)
+            if (result.predictionHits.isNotEmpty()) {
+                val totalPredictions = result.predictionHits.size
+                val hitUids = result.predictionHits.filterValues { it }.keys.toList()
+                val myHit: Boolean? = myUid?.let { result.predictionHits[it] }
+                val hitPlayers = hitUids
+                    .mapNotNull { snapshot.players[it] }
+                    .sortedByDescending { it.uid == myUid }
+                val localPlayerHit = myHit == true
+
+                DelataCard(
+                    containerColor = if (localPlayerHit) DelataColors.PurpleSoft else DelataColors.CreamWarm,
+                    borderColor = if (localPlayerHit) DelataColors.Purple else DelataColors.Purple.copy(alpha = 0.4f),
+                    shadowColor = if (localPlayerHit) DelataColors.PurpleDark.copy(alpha = 0.28f) else DelataColors.PurpleDark.copy(alpha = 0.14f),
+                    shadowOffset = if (localPlayerHit) 4.dp else 3.dp,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "🕵️ Detectives de la ronda",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DelataColors.PurpleDark,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = DelataShapes.Pill,
+                            color = if (localPlayerHit) DelataColors.Purple else DelataColors.PurpleSoft,
+                            border = BorderStroke(1.dp, DelataColors.Purple.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = "${hitUids.size}/$totalPredictions",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (localPlayerHit) Color.White else DelataColors.PurpleDark
+                            )
+                        }
+                    }
+
+                    if (myHit == true) {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = DelataShapes.Medium,
+                            color = DelataColors.Yellow,
+                            border = BorderStroke(1.5.dp, DelataColors.YellowDark)
+                        ) {
+                            Text(
+                                text = "🎯 ¡ACERTASTE TU PREDICCIÓN!",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = DelataColors.InkBlack,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else if (myHit == false) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Esta vez no atinaste tu predicción 👀",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DelataColors.InkMuted
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    if (hitPlayers.isEmpty()) {
+                        Text(
+                            text = "Nadie acertó la predicción en esta ronda 🔮",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DelataColors.InkMuted
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            hitPlayers.forEach { player ->
+                                key(player.uid) {
+                                    val isMe = player.uid == myUid
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        DelataAvatar(
+                                            avatarId = player.avatarId,
+                                            size = 32.dp,
+                                            isHighlighted = isMe
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = if (isMe) "${player.name} (Tú)" else player.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = DelataColors.InkBlack,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            shape = DelataShapes.Pill,
+                                            color = DelataColors.GreenSoft,
+                                            border = BorderStroke(1.dp, DelataColors.Green.copy(alpha = 0.6f))
+                                        ) {
+                                            Text(
+                                                text = "✓ Acertó",
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DelataColors.GreenDark
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Revealed votes if host enabled VISIBLE_AT_END
             if (snapshot.settings.voteVisibility == VoteVisibility.VISIBLE_AT_END && result.revealedVotes.isNotEmpty()) {
                 DelataCard(contentPadding = PaddingValues(14.dp), containerColor = DelataColors.CreamWarm, shadowOffset = 3.dp) {
@@ -304,7 +429,7 @@ fun RevealScreen(
     }
 }
 
-@Preview(showBackground = true, showSystemUi = true)
+@Preview(showBackground = true, widthDp = 412, heightDp = 1120)
 @Composable
 private fun RevealScreenPreview() {
     val players = mapOf(
@@ -323,7 +448,8 @@ private fun RevealScreenPreview() {
         eligibleCount = 4,
         counts = mapOf("p2" to 4),
         winnerUids = listOf("p2"),
-        specialEvent = SpecialEvent.UNANIMITY
+        specialEvent = SpecialEvent.UNANIMITY,
+        predictionHits = mapOf("p1" to true, "p3" to true, "p4" to false)
     )
     DelataTheme {
         RevealScreen(

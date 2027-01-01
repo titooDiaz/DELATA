@@ -1,5 +1,6 @@
 package com.delata.presentation.statistics
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ fun StatisticsScreen(
     onLeaveRoom: () -> Unit,
     onTapFeedback: () -> Unit
 ) {
+    val context = LocalContext.current
     val isHost = myUid != null && snapshot.metadata.hostUid == myUid
     var awardIndex by remember(awards.size) { mutableIntStateOf(0) }
     var showFullSummary by remember(awards.size) { mutableIntStateOf(if (awards.isEmpty()) 1 else 0) }
@@ -192,6 +195,33 @@ fun StatisticsScreen(
 
         Spacer(Modifier.height(6.dp))
 
+        DelataButton(
+            text = "COMPARTIR RESULTADOS",
+            leadingEmoji = "📤",
+            style = DelataButtonStyle.ACCENT_YELLOW,
+            onClick = {
+                val summary = buildShareSummaryText(
+                    roomCode = snapshot.metadata.roomCode,
+                    cycle = snapshot.gameState.cycle,
+                    awards = awards,
+                    playerStats = playerStats,
+                    groupStats = groupStats
+                )
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "DELATA — Resumen del Ciclo ${snapshot.gameState.cycle}")
+                    putExtra(Intent.EXTRA_TEXT, summary)
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(shareIntent, "Compartir resultados DELATA"))
+                }
+            },
+            height = 50.dp,
+            depth = 3.dp,
+            modifier = Modifier.fillMaxWidth(),
+            onTapFeedback = onTapFeedback
+        )
+
         if (isHost) {
             DelataButton(
                 text = "NUEVAS PREGUNTAS (OTRO CICLO)",
@@ -252,7 +282,41 @@ private fun StatLine(label: String, value: String) {
     }
 }
 
-@Preview(showBackground = true, showSystemUi = true)
+internal fun buildShareSummaryText(
+    roomCode: String,
+    cycle: Int,
+    awards: List<PlayerAward>,
+    playerStats: List<PlayerStatRow>,
+    groupStats: GroupStats?
+): String = buildString {
+    val roomSuffix = if (roomCode.isNotBlank()) " (Sala $roomCode)" else ""
+    append("🔥 DELATA — Resumen del Ciclo $cycle$roomSuffix\n")
+
+    if (awards.isNotEmpty()) {
+        append("\n🏆 Premios destacados:\n")
+        awards.forEach { award ->
+            append("• ${award.type.emoji} ${award.type.title}: ${award.playerName} (${award.statHeadline})\n")
+        }
+    } else if (playerStats.isNotEmpty()) {
+        append("\n👥 Jugadores destacados:\n")
+        playerStats.sortedByDescending { it.votesReceived }.take(3).forEachIndexed { idx, row ->
+            append("${idx + 1}. ${row.player.name} — ${row.votesReceived} votos (${row.voteSharePercent}%)\n")
+        }
+    }
+
+    if (groupStats != null) {
+        append("\n📊 Datos del grupo:\n")
+        append("• Preguntas jugadas: ${groupStats.totalQuestions}\n")
+        append("• Votos totales: ${groupStats.totalVotes}\n")
+        append("• Unanimidades: ${groupStats.unanimityCount} • Empates: ${groupStats.tieCount}\n")
+        groupStats.mostVotedPlayerName?.let { append("• Más señalado: $it\n") }
+        groupStats.topConsensusQuestion?.let { append("• Mayor consenso: $it\n") }
+    }
+
+    append("\nTodos tienen secretos. Tus amigos tienen pruebas. 🃏")
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 1040)
 @Composable
 private fun StatisticsScreenPreview() {
     val p1 = Player(uid = "p1", name = "Andrés", avatarId = "fox", isHost = true, joinedAt = 1L)

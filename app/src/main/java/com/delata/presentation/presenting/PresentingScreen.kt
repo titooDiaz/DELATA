@@ -14,13 +14,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,7 +40,10 @@ import com.delata.domain.model.Player
 import com.delata.domain.model.RoomMetadata
 import com.delata.domain.model.RoomSnapshot
 import com.delata.ui.animation.rememberTrembleOffset
+import com.delata.ui.components.DelataButton
+import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
+import com.delata.ui.components.DelataDialog
 import com.delata.ui.components.DelataMascotBadge
 import com.delata.ui.components.DelataTimer
 import com.delata.ui.components.MascotMood
@@ -119,12 +125,17 @@ fun PresentingScreen(
     snapshot: RoomSnapshot,
     remainingSeconds: Int = 0,
     totalSeconds: Int = 0,
+    myUid: String? = null,
+    onSkipQuestion: () -> Unit = {},
+    onTapFeedback: () -> Unit = {},
     timerContent: @Composable () -> Unit = {
         DelataTimer(remainingSeconds = remainingSeconds, totalSeconds = totalSeconds)
     }
 ) {
     val motion = LocalDelataMotion.current
     val isPreview = LocalInspectionMode.current
+    val isHost = myUid != null && snapshot.metadata.hostUid == myUid
+    var showSkipConfirm by remember(snapshot.gameState.roundKey) { mutableStateOf(false) }
     val flip = remember(snapshot.gameState.roundKey) {
         Animatable(if (motion.reduceAnimations || isPreview) 180f else 0f)
     }
@@ -247,7 +258,40 @@ fun PresentingScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = DelataColors.InkMuted
             )
+            if (isHost) {
+                Spacer(Modifier.height(10.dp))
+                DelataButton(
+                    text = "OMITIR PREGUNTA",
+                    leadingEmoji = "⏭️",
+                    style = DelataButtonStyle.SECONDARY,
+                    height = 40.dp,
+                    depth = 2.dp,
+                    modifier = Modifier.width(236.dp),
+                    onClick = { showSkipConfirm = true },
+                    onTapFeedback = onTapFeedback
+                )
+            }
         }
+    }
+
+    if (showSkipConfirm) {
+        val hasMoreQuestions = (state.roundIndex + 1) < state.totalQuestionsInCycle
+        DelataDialog(
+            title = "¿OMITIR ESTA PREGUNTA?",
+            message = if (hasMoreQuestions) {
+                "Se descartará sin registrar votos y pasarán a la siguiente pregunta."
+            } else {
+                "Es la última pregunta del ciclo. Se cerrará el ciclo y pasarán a los resultados."
+            },
+            emoji = "⏭️",
+            confirmText = "SÍ, OMITIR",
+            dismissText = "CANCELAR",
+            onConfirm = {
+                showSkipConfirm = false
+                onSkipQuestion()
+            },
+            onDismiss = { showSkipConfirm = false }
+        )
     }
 }
 
@@ -269,7 +313,8 @@ private fun PresentingScreenPreview() {
                 )
             ),
             remainingSeconds = 4,
-            totalSeconds = 5
+            totalSeconds = 5,
+            myUid = "p1"
         )
     }
 }

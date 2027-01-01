@@ -30,7 +30,7 @@ class QuestionCatalogIntegrityTest {
         val raw = loadQuestionsAsset()
         val questions = strictJson.decodeFromString<List<LocalQuestion>>(raw)
 
-        assertEquals("Expected 165 local questions", 165, questions.size)
+        assertEquals("Expected 195 local questions", 195, questions.size)
         assertTrue("All questions must be enabled", questions.all { it.enabled })
 
         val validIntensities = IntensityLevel.entries.map { it.level }.toSet()
@@ -60,6 +60,16 @@ class QuestionCatalogIntegrityTest {
         }
 
         assertEquals("All 15 categories should be represented", validCategories, seenCategories)
+
+        val byIntensity = questions.groupingBy { it.intensity }.eachCount()
+        assertTrue(
+            "Expected balanced BOLD (intensity 3) pool >= 25, got ${byIntensity[IntensityLevel.BOLD.level]}",
+            (byIntensity[IntensityLevel.BOLD.level] ?: 0) >= 25
+        )
+        assertTrue(
+            "Expected balanced FRIENDS (intensity 2) pool >= 50, got ${byIntensity[IntensityLevel.FRIENDS.level]}",
+            (byIntensity[IntensityLevel.FRIENDS.level] ?: 0) >= 50
+        )
     }
 
     @Test

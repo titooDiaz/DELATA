@@ -637,7 +637,176 @@ class GameViewModelTest {
             }
         )
     }
+
+    @Test
+    fun skipQuestion_onlyHostCanSkipDuringPresentingOrVoting() = runVmTest {
+        val vm = createViewModel()
+        runCurrent()
+
+        vm.createRoom("Ana", "fox")
+        runCurrent()
+
+        // Non-host during PRESENTING -> blocked
+        repo.uid = "u2"
+        repo.emitRoom(
+            RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "ABCDE", hostUid = "u1"),
+                players = basePlayers(),
+                gameState = GameState(phase = GamePhase.PRESENTING, version = 3L, cycle = 1, roundIndex = 0, totalQuestionsInCycle = 3)
+            )
+        )
+        runCurrent()
+        vm.skipQuestion()
+        runCurrent()
+        assertEquals(0, repo.presentNextCalls)
+
+        // Host during WRITING -> blocked
+        repo.uid = "u1"
+        repo.emitRoom(
+            RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "ABCDE", hostUid = "u1"),
+                players = basePlayers(),
+                gameState = GameState(phase = GamePhase.WRITING, version = 4L, cycle = 1, roundIndex = 0, totalQuestionsInCycle = 3)
+            )
+        )
+        runCurrent()
+        vm.skipQuestion()
+        runCurrent()
+        assertEquals(0, repo.presentNextCalls)
+
+        // Host during PRESENTING -> allowed
+        repo.emitRoom(
+            RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "ABCDE", hostUid = "u1"),
+                players = basePlayers(),
+                gameState = GameState(phase = GamePhase.PRESENTING, version = 5L, cycle = 1, roundIndex = 0, totalQuestionsInCycle = 3)
+            )
+        )
+        runCurrent()
+        vm.skipQuestion()
+        runCurrent()
+        assertEquals(1, repo.presentNextCalls)
+
+        // Host during VOTING -> allowed
+        repo.emitRoom(
+            RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "ABCDE", hostUid = "u1"),
+                players = basePlayers(),
+                gameState = GameState(phase = GamePhase.VOTING, version = 6L, cycle = 1, roundIndex = 1, totalQuestionsInCycle = 3)
+            )
+        )
+        runCurrent()
+        vm.skipQuestion()
+        runCurrent()
+        assertEquals(2, repo.presentNextCalls)
+    }
+
+    @Test
+    fun multiQuestionSubmission_submitsSequentialIndicesAndLocksOnlyAtRequiredCount() = runVmTest {
+        val savedState = SavedStateHandle()
+        val vm = createViewModel(savedState)
+        runCurrent()
+
+        vm.createRoom("Ana", "fox")
+        runCurrent()
+        repo.emitRoom(
+            RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "ABCDE", hostUid = "u1"),
+                settings = GameSettings(questionsPerPlayer = 3),
+                players = basePlayers(),
+                gameState = GameState(phase = GamePhase.WRITING, version = 2L, cycle = 1, coordinatorUid = "u1")
+            )
+        )
+        runCurrent()
+
+        vm.updateDraftQuestion("pregunta numero uno")
+        vm.submitMyQuestion()
+        runCurrent()
+        assertEquals(1, vm.uiState.value.submittedQuestionsCount)
+        assertEquals(1, vm.uiState.value.submittedQuestionsCycle)
+        assertEquals(-1, vm.uiState.value.submittedInCycle)
+        assertEquals("", vm.uiState.value.myDraftQuestion)
+
+        vm.updateDraftQuestion("pregunta numero dos")
+        vm.submitMyQuestion()
+        runCurrent()
+        assertEquals(2, vm.uiState.value.submittedQuestionsCount)
+        assertEquals(-1, vm.uiState.value.submittedInCycle)
+
+        vm.updateDraftQuestion("pregunta numero tres")
+        vm.submitMyQuestion()
+        runCurrent()
+        assertEquals(3, vm.uiState.value.submittedQuestionsCount)
+        assertEquals(1, vm.uiState.value.submittedInCycle)
+        assertEquals(1, savedState.get<Int>(GameViewModel.KEY_SUBMITTED_IN_CYCLE))
+        assertEquals(3, savedState.get<Int>(GameViewModel.KEY_SUBMITTED_COUNT))
+        assertFalse(vm.uiState.value.isSubmittingQuestion)
+
+        assertEquals(
+            listOf(
+                SubmitCall(cycle = 1, text = "pregunta numero uno", markDone = false, index = 0),
+                SubmitCall(cycle = 1, text = "pregunta numero dos", markDone = false, index = 1),
+                SubmitCall(cycle = 1, text = "pregunta numero tres", markDone = true, index = 2)
+            ),
+            repo.submitQuestionCalls
+        )
+    }
+
+    @Test
+    fun multiQuestionSubmission_restoresProgressAndDraftAfterProcessDeathAndResetsNextCycle() = runVmTest {
+        val savedState = SavedStateHandle(
+            mapOf(
+                GameViewModel.KEY_ACTIVE_ROOM_CODE to "ZXCVB",
+                GameViewModel.KEY_SUBMITTED_CYCLE to 1,
+                GameViewModel.KEY_SUBMITTED_COUNT to 1,
+                GameViewModel.KEY_DRAFT_QUESTION to "borrador pendiente"
+            )
+        )
+        repo.reconnectResult = RepoResult.Ok("ZXCVB")
+
+        val vm = createViewModel(savedState)
+        runCurrent()
+
+        assertEquals(1, vm.uiState.value.submittedQuestionsCycle)
+        assertEquals(1, vm.uiState.value.submittedQuestionsCount)
+        assertEquals("borrador pendiente", vm.uiState.value.myDraftQuestion)
+
+        // Same cycle WRITING must preserve restored count and draft
+        repo.emitRoom(
+            RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "ZXCVB", hostUid = "u1"),
+                settings = GameSettings(questionsPerPlayer = 3),
+                players = basePlayers(),
+                gameState = GameState(phase = GamePhase.WRITING, version = 2L, cycle = 1, coordinatorUid = "u1")
+            )
+        )
+        runCurrent()
+        assertEquals(1, vm.uiState.value.submittedQuestionsCount)
+        assertEquals("borrador pendiente", vm.uiState.value.myDraftQuestion)
+
+        // Moving to cycle 2 WRITING must reset submitted count to 0
+        repo.emitRoom(
+            RoomSnapshot(
+                metadata = RoomMetadata(roomCode = "ZXCVB", hostUid = "u1"),
+                settings = GameSettings(questionsPerPlayer = 3),
+                players = basePlayers(),
+                gameState = GameState(phase = GamePhase.WRITING, version = 10L, cycle = 2, coordinatorUid = "u1")
+            )
+        )
+        runCurrent()
+        assertEquals(2, vm.uiState.value.submittedQuestionsCycle)
+        assertEquals(0, vm.uiState.value.submittedQuestionsCount)
+        assertEquals(2, savedState.get<Int>(GameViewModel.KEY_SUBMITTED_CYCLE))
+        assertEquals(0, savedState.get<Int>(GameViewModel.KEY_SUBMITTED_COUNT))
+    }
 }
+
+private data class SubmitCall(
+    val cycle: Int,
+    val text: String,
+    val markDone: Boolean,
+    val index: Int
+)
 
 private class FakeDelataRoomRepository : DelataRoomRepository {
     override var isEmulatorActive: Boolean = false
@@ -655,10 +824,12 @@ private class FakeDelataRoomRepository : DelataRoomRepository {
     val fetchRoundChoicesCalls = mutableListOf<Pair<String, String>>()
     val transitionedPhases = mutableListOf<GamePhase>()
     val buildQueueCalls = mutableListOf<RoomSnapshot>()
+    val submitQuestionCalls = mutableListOf<SubmitCall>()
     var leaveRoomCalls: Int = 0
     var finishRoomCalls: Int = 0
     var claimHostCalls: Int = 0
     var resetAnonymousSessionCalls: Int = 0
+    var presentNextCalls: Int = 0
 
     private val roomFlow = MutableSharedFlow<RoomSnapshot>(replay = 1, extraBufferCapacity = 16)
 
@@ -751,7 +922,10 @@ private class FakeDelataRoomRepository : DelataRoomRepository {
         category: String,
         markDone: Boolean,
         index: Int
-    ): RepoResult<Unit> = RepoResult.Ok(Unit)
+    ): RepoResult<Unit> {
+        submitQuestionCalls.add(SubmitCall(cycle = cycle, text = questionText, markDone = markDone, index = index))
+        return RepoResult.Ok(Unit)
+    }
 
     override suspend fun passWriting(code: String): RepoResult<Unit> = RepoResult.Ok(Unit)
     override suspend fun castVote(code: String, roundKey: String, targetUid: String): RepoResult<Unit> = RepoResult.Ok(Unit)
@@ -784,7 +958,10 @@ private class FakeDelataRoomRepository : DelataRoomRepository {
         return true
     }
 
-    override suspend fun presentNextQuestionOrCycleResults(code: String, snapshot: RoomSnapshot): Boolean = true
+    override suspend fun presentNextQuestionOrCycleResults(code: String, snapshot: RoomSnapshot): Boolean {
+        presentNextCalls++
+        return true
+    }
     override suspend fun tallyVotesAndReveal(code: String, snapshot: RoomSnapshot): Boolean = true
     override suspend fun startNextCycle(code: String, snapshot: RoomSnapshot): Boolean = true
     override suspend fun returnToLobby(code: String, snapshot: RoomSnapshot): Boolean = true

@@ -15,6 +15,7 @@ import com.delata.domain.model.Player
 import com.delata.domain.model.RoomSnapshot
 import com.delata.domain.model.SpecialEvent
 import com.delata.domain.model.VoteVisibility
+import com.delata.presentation.statistics.buildShareSummaryText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -288,8 +289,8 @@ class GameEngineUnitTest {
             GamePhase.STARTING to setOf(GamePhase.WRITING, GamePhase.SELECTING, GamePhase.LOBBY),
             GamePhase.WRITING to setOf(GamePhase.SELECTING, GamePhase.PRESENTING, GamePhase.LOBBY),
             GamePhase.SELECTING to setOf(GamePhase.PRESENTING, GamePhase.WRITING, GamePhase.CYCLE_RESULTS, GamePhase.LOBBY),
-            GamePhase.PRESENTING to setOf(GamePhase.VOTING, GamePhase.LOBBY),
-            GamePhase.VOTING to setOf(GamePhase.SUSPENSE, GamePhase.REVEALING, GamePhase.LOBBY),
+            GamePhase.PRESENTING to setOf(GamePhase.VOTING, GamePhase.PRESENTING, GamePhase.CYCLE_RESULTS, GamePhase.LOBBY),
+            GamePhase.VOTING to setOf(GamePhase.SUSPENSE, GamePhase.REVEALING, GamePhase.PRESENTING, GamePhase.CYCLE_RESULTS, GamePhase.LOBBY),
             GamePhase.SUSPENSE to setOf(GamePhase.REVEALING, GamePhase.LOBBY),
             GamePhase.REVEALING to setOf(GamePhase.REACTIONS, GamePhase.PRESENTING, GamePhase.CYCLE_RESULTS, GamePhase.LOBBY),
             GamePhase.REACTIONS to setOf(GamePhase.PRESENTING, GamePhase.WRITING, GamePhase.CYCLE_RESULTS, GamePhase.FINISHED, GamePhase.LOBBY),
@@ -560,5 +561,45 @@ class GameEngineUnitTest {
 
         val coveredAwards = mainAwards.keys + shortAwards.keys
         assertEquals(AwardType.entries.toSet(), coveredAwards)
+    }
+
+    @Test
+    fun shareSummaryFormatter_includesTitleAwardsAndGroupStats() {
+        val r1 = ResultCalculator.calculate(
+            "c1_r0", 1, 0, "q1", "¿Quién manda audios de 8 minutos?", "p1",
+            rawVotes = mapOf("p1" to "p2", "p3" to "p2", "p4" to "p2"),
+            rawPredictions = mapOf("p1" to "p2"),
+            eligibleUids = uids, previousResult = null, priorWinnerAppearances = emptyMap(),
+            voteVisibility = VoteVisibility.SECRET, durationMs = 10_000L
+        )
+        val awards = AwardCalculator.computeAwards(players, listOf(r1))
+        val pStats = AwardCalculator.computePlayerStats(players, listOf(r1))
+        val gStats = AwardCalculator.computeGroupStats(players, listOf(r1))
+
+        val withAwards = buildShareSummaryText(
+            roomCode = "D7K4P",
+            cycle = 2,
+            awards = awards,
+            playerStats = pStats,
+            groupStats = gStats
+        )
+        assertTrue(withAwards.contains("DELATA — Resumen del Ciclo 2 (Sala D7K4P)"))
+        assertTrue(withAwards.contains("Premios destacados:"))
+        assertTrue(withAwards.contains(awards.first().type.title))
+        assertTrue(withAwards.contains("Datos del grupo:"))
+        assertTrue(withAwards.contains("Preguntas jugadas: 1"))
+        assertTrue(withAwards.contains("Votos totales: 3"))
+        assertTrue(withAwards.contains("Mayor consenso: ¿Quién manda audios de 8 minutos?"))
+
+        val fallbackNoAwards = buildShareSummaryText(
+            roomCode = "",
+            cycle = 1,
+            awards = emptyList(),
+            playerStats = pStats,
+            groupStats = gStats
+        )
+        assertTrue(fallbackNoAwards.contains("DELATA — Resumen del Ciclo 1"))
+        assertTrue(fallbackNoAwards.contains("Jugadores destacados:"))
+        assertTrue(fallbackNoAwards.contains("1. Vale — 3 votos"))
     }
 }

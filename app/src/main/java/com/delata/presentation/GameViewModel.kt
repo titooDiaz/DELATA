@@ -72,6 +72,9 @@ data class DelataUiState(
     val isLoading: Boolean = false,
     val activeError: DelataError? = null,
     val submittedInCycle: Int = -1,
+    val submittedQuestionsCycle: Int = -1,
+    val submittedQuestionsCount: Int = 0,
+    val isSubmittingQuestion: Boolean = false,
     val myDraftQuestion: String = "",
     val currentSuggestion: LocalQuestion? = null,
     val selectedSuggestionCategory: QuestionCategory? = null,
@@ -117,6 +120,8 @@ class GameViewModel(
             entryMode = restoredEntryMode,
             isLoading = restoredRoomCode != null,
             submittedInCycle = savedStateHandle.get<Int>(KEY_SUBMITTED_IN_CYCLE) ?: -1,
+            submittedQuestionsCycle = savedStateHandle.get<Int>(KEY_SUBMITTED_CYCLE) ?: -1,
+            submittedQuestionsCount = savedStateHandle.get<Int>(KEY_SUBMITTED_COUNT) ?: 0,
             myDraftQuestion = savedStateHandle.get<String>(KEY_DRAFT_QUESTION).orEmpty(),
             votedRoundKey = savedStateHandle.get<String>(KEY_VOTED_ROUND_KEY),
             mySelectedVoteUid = savedStateHandle.get<String>(KEY_SELECTED_VOTE_UID),
@@ -386,6 +391,9 @@ class GameViewModel(
             _uiState.update {
                 it.copy(
                     submittedInCycle = -1,
+                    submittedQuestionsCycle = -1,
+                    submittedQuestionsCount = 0,
+                    isSubmittingQuestion = false,
                     myDraftQuestion = "",
                     votedRoundKey = null,
                     mySelectedVoteUid = null,
@@ -476,6 +484,12 @@ class GameViewModel(
         lastPlayerCountObserved = activeCount
 
         val phase = snapshot.gameState.phase
+        if (phase == GamePhase.WRITING && submittedCycle != snapshot.gameState.cycle) {
+            submittedCycle = snapshot.gameState.cycle
+            submittedCount = 0
+            savedStateHandle[KEY_SUBMITTED_CYCLE] = submittedCycle
+            savedStateHandle[KEY_SUBMITTED_COUNT] = 0
+        }
         if (phase != lastPhaseObserved) {
             lastTickSoundSec = -1
             when (phase) {
@@ -603,6 +617,8 @@ class GameViewModel(
             it.copy(
                 room = snapshot,
                 myUid = uid,
+                submittedQuestionsCycle = submittedCycle,
+                submittedQuestionsCount = submittedCount,
                 awards = awards,
                 playerStats = pStats,
                 groupStats = gStats
@@ -724,6 +740,7 @@ class GameViewModel(
     }
 
     fun submitMyQuestion() {
+        if (_uiState.value.isSubmittingQuestion) return
         val code = _uiState.value.activeRoomCode ?: return
         val snap = _uiState.value.room ?: return
         val draft = _uiState.value.myDraftQuestion
@@ -741,6 +758,7 @@ class GameViewModel(
         val requiredCount = snap.settings.questionsPerPlayer.coerceIn(1, 5)
         val indexToSubmit = submittedCount.coerceIn(0, requiredCount - 1)
         val markDone = (indexToSubmit + 1) >= requiredCount
+        _uiState.update { it.copy(isSubmittingQuestion = true) }
         viewModelScope.launch {
             when (val res = repo.submitQuestion(code, cycle, draft, markDone = markDone, index = indexToSubmit)) {
                 is RepoResult.Ok -> {
@@ -755,6 +773,9 @@ class GameViewModel(
                     feedback.triggerHaptic(DelataHaptic.CONFIRM)
                     _uiState.update {
                         it.copy(
+                            isSubmittingQuestion = false,
+                            submittedQuestionsCycle = cycle,
+                            submittedQuestionsCount = submittedCount,
                             submittedInCycle = if (markDone) cycle else it.submittedInCycle,
                             myDraftQuestion = ""
                         )
@@ -762,7 +783,7 @@ class GameViewModel(
                 }
                 is RepoResult.Err -> {
                     feedbackError()
-                    _uiState.update { it.copy(activeError = res.error) }
+                    _uiState.update { it.copy(isSubmittingQuestion = false, activeError = res.error) }
                 }
             }
         }
@@ -775,7 +796,13 @@ class GameViewModel(
         viewModelScope.launch {
             repo.passWriting(code)
             savedStateHandle[KEY_SUBMITTED_IN_CYCLE] = snap.gameState.cycle
-            _uiState.update { it.copy(submittedInCycle = snap.gameState.cycle) }
+            savedStateHandle[KEY_DRAFT_QUESTION] = ""
+            _uiState.update {
+                it.copy(
+                    submittedInCycle = snap.gameState.cycle,
+                    myDraftQuestion = ""
+                )
+            }
         }
     }
 
@@ -841,7 +868,15 @@ class GameViewModel(
     }
 
     fun skipQuestion() {
-        advanceFromReveal()
+        val code = _uiState.value.activeRoomCode ?: return
+        val snap = _uiState.value.room ?: return
+        val uid = _uiState.value.myUid ?: repo.currentUid() ?: return
+        if (snap.metadata.hostUid != uid) return
+        if (snap.gameState.phase != GamePhase.PRESENTING && snap.gameState.phase != GamePhase.VOTING) return
+        feedbackConfirm()
+        coordinator.runExclusive(viewModelScope) {
+            repo.presentNextQuestionOrCycleResults(code, snap)
+        }
     }
 
     fun startAnotherCycle() {

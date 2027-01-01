@@ -288,33 +288,45 @@ fun DelataApp(viewModel: GameViewModel) {
                         GamePhase.STARTING -> CollectPhaseTimer(viewModel.timerState) { timer ->
                             StartingCountdownScreen(remainingSeconds = timer.remainingSeconds)
                         }
-                        GamePhase.WRITING -> WritingScreen(
-                            snapshot = snap,
-                            myUid = myUid,
-                            draft = state.myDraftQuestion,
-                            submitted = state.submittedInCycle == snap.gameState.cycle ||
-                                (myUid != null && myUid in snap.progress.submittedUids),
-                            suggestion = state.currentSuggestion,
-                            selectedCategory = state.selectedSuggestionCategory,
-                            onDraftChange = viewModel::updateDraftQuestion,
-                            onRequestSuggestion = viewModel::requestSuggestion,
-                            onUseSuggestion = viewModel::useSuggestion,
-                            onUseRandom = viewModel::useRandomDirectly,
-                            onSubmit = viewModel::submitMyQuestion,
-                            onPass = viewModel::passWritingRound,
-                            onTapFeedback = viewModel::feedbackTap,
-                            timerContent = {
-                                CollectPhaseTimer(viewModel.timerState) { timer ->
-                                    DelataTimer(
-                                        remainingSeconds = timer.remainingSeconds,
-                                        totalSeconds = timer.totalSeconds
-                                    )
-                                }
+                        GamePhase.WRITING -> {
+                            val mySubmittedCount = if (state.submittedQuestionsCycle == snap.gameState.cycle) {
+                                state.submittedQuestionsCount
+                            } else {
+                                0
                             }
-                        )
+                            WritingScreen(
+                                snapshot = snap,
+                                myUid = myUid,
+                                draft = state.myDraftQuestion,
+                                submitted = state.submittedInCycle == snap.gameState.cycle ||
+                                    (myUid != null && myUid in snap.progress.submittedUids),
+                                submittedCount = mySubmittedCount,
+                                isSubmitting = state.isSubmittingQuestion,
+                                suggestion = state.currentSuggestion,
+                                selectedCategory = state.selectedSuggestionCategory,
+                                onDraftChange = viewModel::updateDraftQuestion,
+                                onRequestSuggestion = viewModel::requestSuggestion,
+                                onUseSuggestion = viewModel::useSuggestion,
+                                onUseRandom = viewModel::useRandomDirectly,
+                                onSubmit = viewModel::submitMyQuestion,
+                                onPass = viewModel::passWritingRound,
+                                onTapFeedback = viewModel::feedbackTap,
+                                timerContent = {
+                                    CollectPhaseTimer(viewModel.timerState) { timer ->
+                                        DelataTimer(
+                                            remainingSeconds = timer.remainingSeconds,
+                                            totalSeconds = timer.totalSeconds
+                                        )
+                                    }
+                                }
+                            )
+                        }
                         GamePhase.SELECTING -> SelectingScreen()
                         GamePhase.PRESENTING -> PresentingScreen(
                             snapshot = snap,
+                            myUid = myUid,
+                            onSkipQuestion = viewModel::skipQuestion,
+                            onTapFeedback = viewModel::feedbackTap,
                             timerContent = {
                                 CollectPhaseTimer(viewModel.timerState) { timer ->
                                     DelataTimer(
@@ -332,6 +344,7 @@ fun DelataApp(viewModel: GameViewModel) {
                             onVote = viewModel::castVote,
                             onPassVote = viewModel::passVote,
                             onPredict = viewModel::castPrediction,
+                            onSkipQuestion = viewModel::skipQuestion,
                             onTapFeedback = viewModel::feedbackTap,
                             timerContent = {
                                 CollectPhaseTimer(viewModel.timerState) { timer ->

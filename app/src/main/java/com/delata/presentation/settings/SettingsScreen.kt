@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -39,8 +41,10 @@ import com.delata.ui.components.DelataBackButton
 import com.delata.ui.components.DelataButton
 import com.delata.ui.components.DelataButtonStyle
 import com.delata.ui.components.DelataCard
+import com.delata.ui.components.DelataChip
 import com.delata.ui.components.DelataDialog
 import com.delata.ui.theme.DelataColors
+import com.delata.ui.theme.DelataShapes
 import com.delata.ui.theme.DelataSpacing
 import com.delata.ui.theme.DelataTheme
 
@@ -130,6 +134,86 @@ fun SettingsScreen(
             Spacer(Modifier.height(10.dp))
             SettingToggleRow("Reducir animaciones", "Evita sacudidas y giros rápidos", prefs.reduceAnimations, onReduceAnimationsChange)
             SettingToggleRow("Desactivar partículas", "Oculta confeti y emojis flotantes", prefs.disableParticles, onDisableParticlesChange)
+        }
+
+        if (BuildConfig.DEBUG) {
+            var hostInput by remember(prefs.emulatorHost) { mutableStateOf(prefs.emulatorHost) }
+            DelataCard(
+                contentPadding = PaddingValues(18.dp),
+                shadowOffset = 4.dp,
+                containerColor = DelataColors.BlueSoft,
+                borderColor = DelataColors.Blue.copy(alpha = 0.55f)
+            ) {
+                Text(
+                    text = "🧪 Emulador local (solo Debug)",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DelataColors.InkBlack
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = when {
+                        isEmulatorActive -> "● Emulador local activo (${prefs.emulatorHost})"
+                        firebaseConfigured -> "● Conectado a Firebase Spark"
+                        else -> "○ Sin google-services.json — activa el emulador para probar gratis"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when {
+                        isEmulatorActive -> DelataColors.GreenDark
+                        firebaseConfigured -> DelataColors.BlueDark
+                        else -> DelataColors.InkMuted
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                SettingToggleRow(
+                    title = "Usar Emulador Local",
+                    subtitle = "Auth :9099 y RTDB :9000 (\$0 Spark)",
+                    checked = prefs.useLocalEmulator,
+                    onCheckedChange = onUseEmulatorChange
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = hostInput,
+                    onValueChange = { hostInput = it },
+                    label = { Text("Host / IP del emulador") },
+                    placeholder = { Text("10.0.2.2 o IP LAN") },
+                    singleLine = true,
+                    shape = DelataShapes.Medium,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DelataColors.Blue,
+                        unfocusedBorderColor = DelataColors.BorderGray,
+                        focusedContainerColor = DelataColors.CardWhite,
+                        unfocusedContainerColor = DelataColors.CardWhite
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DelataChip(
+                        text = "10.0.2.2",
+                        selected = hostInput.trim() == "10.0.2.2",
+                        onClick = {
+                            hostInput = "10.0.2.2"
+                            onEmulatorHostChange("10.0.2.2")
+                        },
+                        accentColor = DelataColors.Blue,
+                        accentDark = DelataColors.BlueDark
+                    )
+                    DelataButton(
+                        text = "APLICAR HOST",
+                        style = DelataButtonStyle.ACCENT_BLUE,
+                        height = 42.dp,
+                        depth = 2.dp,
+                        enabled = hostInput.trim().isNotEmpty() && hostInput.trim() != prefs.emulatorHost.trim(),
+                        modifier = Modifier.weight(1f),
+                        onClick = { onEmulatorHostChange(hostInput.trim()) },
+                        onTapFeedback = onTapFeedback
+                    )
+                }
+            }
         }
 
         DelataCard(
@@ -222,12 +306,12 @@ private fun SettingToggleRow(
     }
 }
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 1120)
+@Preview(showBackground = true, widthDp = 412, heightDp = 1520)
 @Composable
 private fun SettingsScreenPreview() {
     DelataTheme {
         SettingsScreen(
-            prefs = UserPreferences(),
+            prefs = UserPreferences(useLocalEmulator = true),
             firebaseConfigured = true,
             isEmulatorActive = false,
             onSoundChange = {},
